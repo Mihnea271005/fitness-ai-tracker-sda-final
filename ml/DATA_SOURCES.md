@@ -45,5 +45,16 @@ available only on request. Several smaller datasets are usable, and each one imp
 | Part of the AI | Check | Mean error |
 |---|---|---|
 | First guess for squat, bench and deadlift | Held-out OpenPowerlifting lifters | 14–20% |
-| First guess for other exercises | None yet (planned: Aalborg, one held-out person at a time) | Unknown |
+| First guess for bench, ordinary gym-goers | Aalborg, 28 people | 21.2%, and **15% too heavy on average** |
+| Exercise guess from the true bench, app's hand-set ratios | Aalborg, 28 people | 28–49% (lat pulldown 28, row 30, lateral raise 31, curl 32, triceps 49) |
+| Same, with ratios measured on the other 27 people | Aalborg, leave-one-out | 15–18% |
 | Prediction from history | `src/lib/ai/history-eval.test.ts`, held-out half | 14.35% (the last session alone gives 16.42%) |
+
+Notes on the Aalborg numbers (measured 2026-11-28):
+
+- The bench guess is too heavy for people with training experience: +16% on average for 1–3 years and +23% for 3 or more years.
+  6 of 28 people got a guess more than 40% over their measured max, more than the ~5 reps in reserve that the first session allows.
+  The experience factors in `population.ts` (0.75 and 0.9) are the likely cause.
+- The study doesn't document whether curls, raises and rows used dumbbells, a barbell or machines, so the measured ratios
+  can't be copied straight into the catalog. The size of the gap still shows that the hand-set ratios are the weakest part.
+- Small sample (28 people, 21 men, mostly students). Treat these as a direction, not final numbers.
