@@ -78,7 +78,8 @@ export function suggestStart(ex: Exercise, est: Estimate | null, target: Target,
   switch (ex.kind) {
     case "strength": {
       const reps = target.reps ?? 8;
-      // Calibration (profile only): leave ~5 reps in reserve — the guess can be ±20%.
+      // Calibration (profile only): leave ~5 reps in reserve. That only covers a guess up to
+      // ~12% too heavy, so the profile guess itself aims low (EXPERIENCE_FACTOR in population.ts).
       let kg = loadFor(est.value, reps, calibrating ? 5 : 2);
       const last = est.lastSets?.[0];
       const lighterWeek = est.missesInARow >= 2 && !!last?.weightKg;

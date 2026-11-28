@@ -55,6 +55,11 @@ Notes on the Aalborg numbers (measured 2026-11-28):
 - The bench guess is too heavy for people with training experience: +16% on average for 1–3 years and +23% for 3 or more years.
   6 of 28 people got a guess more than 40% over their measured max, more than the ~5 reps in reserve that the first session allows.
   The experience factors in `population.ts` (0.75 and 0.9) are the likely cause.
+  **Fixed 2026-11-28:** factors lowered to 0.4 / 0.46 / 0.52 / 0.6. The first bench set is now doable for 27 of 28
+  people (was 19 of 28). The starting estimate is now about 17% under the real max on average (10% for new, 18% for
+  1+ years). This is checked by `src/lib/ai/cold-start-eval.test.ts`. Only Sub02 (137.5 kg body weight) still gets
+  an 8-rep first set slightly over their max (1.02×).
+  The new factors were chosen on these same 28 people, so a second dataset should confirm them.
 - The study doesn't document whether curls, raises and rows used dumbbells, a barbell or machines, so the measured ratios
   can't be copied straight into the catalog. The size of the gap still shows that the hand-set ratios are the weakest part.
 - Small sample (28 people, 21 men, mostly students). Treat these as a direction, not final numbers.

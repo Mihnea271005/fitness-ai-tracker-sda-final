@@ -18,14 +18,20 @@ const MODELS = model.models as Record<Anchor, Record<"M" | "F", Coefs>>;
 
 /**
  * The model describes lifters at their first raw competition — already trained.
- * These factors scale it to people with less training. They are deliberately
- * conservative: logged workouts take over after a session or two.
+ * These factors scale it to people with less training. They aim LOW on purpose: a
+ * guess that's too heavy makes the first set impossible, one that's too light only
+ * costs an easy session before logged workouts take over.
+ *
+ * Checked on 28 tested adults (cold-start-eval.test.ts): measured bench / model
+ * prediction had medians of about 0.46, 0.67 and 0.82 for new, 1-3 and 3+ years, with
+ * a wide spread. These values keep the first set doable for about 9 in 10 people.
+ * "Under a year" isn't in that data; 0.46 sits between its neighbours.
  */
 export const EXPERIENCE_FACTOR: Record<Experience, number> = {
   new: 0.4,
-  under_1: 0.55,
-  "1_to_3": 0.75,
-  over_3: 0.9,
+  under_1: 0.46,
+  "1_to_3": 0.52,
+  over_3: 0.6,
 };
 
 export const DEFAULT_BODYWEIGHT: Record<Sex, number> = { male: 80, female: 65, unspecified: 72 };

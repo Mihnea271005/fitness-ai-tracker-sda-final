@@ -1,0 +1,33 @@
+# 3-7RM bench press tests of 28 adults (Aalborg University).
+# Source: Jensen, C. B., Jensen, B. K. & Pedersen, M. K. (2019). 3-7-repetition-maximum weight and repetitions
+# from strength exercise tests. Zenodo. https://doi.org/10.5281/zenodo.3253731. Licence: CC BY 4.0.
+# Changes: only these columns kept; sex recoded from 1/2. years_training = experience over the past five years (0-5).
+id,sex,age,bodyweight_kg,years_training,bench_kg,bench_reps
+Sub01,male,27,88.2,4,60,7
+Sub02,male,24,137.5,4,70,6
+Sub03,female,26,87.5,0,20,7
+Sub04,male,29,85.2,5,90,5
+Sub05,male,58,101.25,0,50,7
+Sub06,female,27,59.45,0,30,3
+Sub07,male,25,116.6,5,75,3
+Sub08,male,26,65.3,2,60,6
+Sub09,female,27,78.15,1,30,5
+Sub10,male,27,90.9,2,75,6
+Sub11,male,26,71.5,2,75,4
+Sub12,male,27,87.3,5,105,7
+Sub13,female,25,94.8,2,27.5,4
+Sub14,male,50,111.65,0,40,6
+Sub15,male,27,124.4,5,130,4
+Sub16,female,29,68.5,2,27.5,3
+Sub17,male,28,96.5,5,120,3
+Sub18,female,26,62.4,2,40,3
+Sub19,male,28,90.7,5,95,6
+Sub20,female,27,75.4,5,40,4
+Sub21,male,25,101,2,90,6
+Sub22,male,25,86.1,3,80,5
+Sub23,male,25,101.3,2,70,3
+Sub24,male,22,96.05,2,70,5
+Sub25,male,23,69.1,4,60,3
+Sub26,male,21,80.5,5,80,7
+Sub27,male,31,114,5,110,5
+Sub28,male,26,83,2,85,5

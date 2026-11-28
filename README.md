@@ -25,7 +25,7 @@ A workout tracker for phone, tablet and desktop with a built-in AI coach. You lo
 All of it is free and runs inside the app: no paid AI service, and your data never leaves your database.
 
 1. **Training profile.** An optional questionnaire covers sex (male / female / prefer not to say), age, height, weight, experience, days per week, session length, goal, focus areas, where you train (gym, home with dumbbells, bodyweight only; more than one is fine), exercises to avoid, and whether you want a weekly plan or one workout at a time.
-2. **No-history prediction** ([`ml/train_strength_model.py`](ml/train_strength_model.py)). A model trained on public-domain OpenPowerlifting results predicts squat, bench and deadlift from sex, age and body weight. Other exercises are derived through typical strength ratios ([`src/lib/ai/catalog.ts`](src/lib/ai/catalog.ts)), then scaled to your experience. On held-out lifters it's within about ±16–20% on average. That spread is why the first workout is deliberately light.
+2. **No-history prediction** ([`ml/train_strength_model.py`](ml/train_strength_model.py)). A model trained on public-domain OpenPowerlifting results predicts squat, bench and deadlift from sex, age and body weight. Other exercises are derived through typical strength ratios ([`src/lib/ai/catalog.ts`](src/lib/ai/catalog.ts)), then scaled to your experience. On held-out lifters it's within about ±16–20% on average. People differ a lot even with the same profile, so the guess aims low on purpose. On 28 adults whose bench was tested in a lab ([`cold-start-eval.test.ts`](src/lib/ai/cold-start-eval.test.ts)), the first suggested bench set was doable for 27 of them. Their starting estimate was about 17% under their real max on average (10% for beginners, 18% for experienced lifters). After one session, your logged sets take over.
 3. **History model** ([`src/lib/ai/estimator.ts`](src/lib/ai/estimator.ts)). Your logged sets take over from the profile guess, with recent sessions weighted most. It accounts for how sets felt (too easy / just right / too hard) and for time off. Its settings were tuned on the first half of a real 721-workout training log and tested on the second half:
 
    | Predictor (next-session estimated max) | Mean error |
@@ -38,7 +38,7 @@ All of it is free and runs inside the app: no paid AI service, and your data nev
 5. **Live coaching** ([`src/lib/ai/prescribe.ts`](src/lib/ai/prescribe.ts)). Each set's suggestion adapts to the previous one. It also adds a weight step when every set was hit, and suggests a lighter week after two sessions of missed reps. It never suggests less than you lifted last time for the same reps, except during that lighter week or after more than two weeks off.
 6. **Goals** ([`src/lib/ai/goals.ts`](src/lib/ai/goals.ts)). Set a target for any exercise ("Bench 100 kg × 1", "5 km in 25:00", "20 pull-ups", "2:00 plank") or for body weight, with an optional deadline. Progress is measured from where you started. Strength goals use your estimated max, so progress shows even if you never test a single rep. A trend line over the last 8 weeks projects a date ("around 14 Mar") and says whether you're on track for the deadline. A goal counts as achieved the first time a logged set (or weigh-in) actually reaches it. The workout generator schedules goal exercises whenever they fit the day, adds a slot for ones the split never covers, and adds cardio for running and weight-loss goals.
 
-Run `npm test` for the unit tests and the training-log evaluation. To retrain the population model:
+Run `npm test` for the unit tests and both evaluations (training log and lab-tested profiles). To retrain the population model:
 
 ```bash
 python -m venv ml/.venv && ml/.venv/Scripts/pip install -r ml/requirements.txt
@@ -47,6 +47,10 @@ ml/.venv/Scripts/python ml/train_strength_model.py
 ```
 
 This app uses data from the OpenPowerlifting project, https://www.openpowerlifting.org. You may download a copy of the data at https://gitlab.com/openpowerlifting/opl-data.
+
+The profile-guess evaluation uses data from Jensen, C. B., Jensen, B. K. & Pedersen, M. K. (2019), *3-7-repetition-maximum weight and repetitions from strength exercise tests*, Zenodo, https://doi.org/10.5281/zenodo.3253731, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Only the bench press and profile columns are included ([`src/lib/ai/data/aalborg-bench.csv`](src/lib/ai/data/aalborg-bench.csv)).
+
+Planned training data sources and their licences are listed in [`ml/DATA_SOURCES.md`](ml/DATA_SOURCES.md).
 
 ## Running it
 

@@ -89,8 +89,8 @@ describe("estimator", () => {
 
   it("moves towards real performance once sets are logged", () => {
     const prior = priorEstimate(bench, MAN)!;
-    // Weaker than the profile predicts: 50 kg × 8 → ~65 kg e1RM
-    const e = estimateExercise(bench, [workout(2, bench.id, [set(50, 8), set(50, 8)])], MAN, NOW)!;
+    // Weaker than the profile predicts (~64 kg): 35 kg × 8 → ~46 kg e1RM
+    const e = estimateExercise(bench, [workout(2, bench.id, [set(35, 8), set(35, 8)])], MAN, NOW)!;
     expect(e.value).toBeLessThan(prior * 0.85);
   });
 
@@ -104,8 +104,8 @@ describe("estimator", () => {
   });
 
   it("a strong profile guess still lifts estimates from light calibration sets", () => {
-    const e = estimateExercise(bench, [workout(2, bench.id, [set(50, 8)])], MAN, NOW)!; // ~65 kg from a light set
-    expect(e.value).toBeGreaterThan(66);
+    const e = estimateExercise(bench, [workout(2, bench.id, [set(35, 8)])], MAN, NOW)!; // ~46 kg from a light set
+    expect(e.value).toBeGreaterThan(47);
     expect(e.source).toBe("blend");
   });
 
