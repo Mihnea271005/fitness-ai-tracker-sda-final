@@ -270,7 +270,7 @@ function SetRow({
             aria-pressed={set.feel === v}
             onClick={() => onChange({ feel: set.feel === v ? undefined : v })}
             className={cn(
-              "min-h-9 rounded-full px-3 text-footnote font-semibold transition-colors",
+              "min-h-11 rounded-full px-3.5 text-footnote font-semibold transition-colors",
               set.feel === v ? "bg-accent text-white" : "bg-fill-3 text-label-2 hover:bg-fill-2",
             )}
           >

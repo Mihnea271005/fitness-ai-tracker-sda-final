@@ -32,7 +32,7 @@ export function SegmentedControl<T extends string>({
             aria-checked={selected}
             onClick={() => onChange(o.value)}
             className={cn(
-              "min-h-9 flex-1 whitespace-nowrap rounded-full px-3 text-subhead font-semibold transition-all duration-200",
+              "min-h-11 flex-1 whitespace-nowrap rounded-full px-3 text-subhead font-semibold transition-all duration-200",
               "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent",
               selected ? "bg-elevated text-label shadow-[0_1px_4px_rgb(0_0_0/0.12)]" : "text-label-2 hover:text-label",
             )}

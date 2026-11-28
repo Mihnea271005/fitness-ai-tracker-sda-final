@@ -55,13 +55,54 @@ function Choice<T extends string>({
   );
 }
 
-function Chips<T extends string>({ name, label, hint, options, values, onChange }: { name: string; label: string; hint?: string; options: { value: T; title: string }[]; values: T[]; onChange: (v: T[]) => void }) {
+function Chips<T extends string>({
+  name,
+  label,
+  hint,
+  options,
+  values,
+  onChange,
+  limit,
+}: {
+  name: string;
+  label: string;
+  hint?: string;
+  options: { value: T; title: string }[];
+  values: T[];
+  onChange: (v: T[]) => void;
+  /** Long lists: add a search field and show only this many until "Show all" (selected chips always show). */
+  limit?: number;
+}) {
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const q = query.trim().toLowerCase();
+  const long = limit !== undefined && options.length > limit;
+  let shown = options;
+  if (long && q) shown = options.filter((o) => values.includes(o.value) || o.title.toLowerCase().includes(q));
+  else if (long && !expanded) {
+    const rest = options.filter((o) => !values.includes(o.value)).slice(0, Math.max(0, limit - values.length));
+    shown = options.filter((o) => values.includes(o.value) || rest.includes(o));
+  }
+  const matches = q ? shown.filter((o) => !values.includes(o.value)).length : 0;
+
   return (
     <fieldset>
       <legend className="mb-1 px-1 text-subhead font-semibold">{label}</legend>
       {hint && <p className="mb-2 px-1 text-footnote text-label-2">{hint}</p>}
+      {long && (
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          // Enter would submit the whole questionnaire
+          onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+          placeholder="Search exercises"
+          aria-label={`Search ${label.toLowerCase()}`}
+          className="mb-2 min-h-11 w-full rounded-xl bg-fill-3 px-4 text-body text-label placeholder:text-label-3 focus-visible:outline-2 focus-visible:outline-accent"
+        />
+      )}
       <div className="flex flex-wrap gap-2">
-        {options.map((o) => {
+        {shown.map((o) => {
           const on = values.includes(o.value);
           return (
             <label
@@ -79,6 +120,12 @@ function Chips<T extends string>({ name, label, hint, options, values, onChange 
           );
         })}
       </div>
+      {long && q && matches === 0 && <p className="mt-2 px-1 text-footnote text-label-2">No exercise matches &ldquo;{query.trim()}&rdquo;.</p>}
+      {long && !q && (
+        <button type="button" onClick={() => setExpanded((x) => !x)} className="mt-1 min-h-11 px-1 text-subhead font-semibold text-accent" aria-expanded={expanded}>
+          {expanded ? "Show fewer" : `Show all ${options.length}`}
+        </button>
+      )}
     </fieldset>
   );
 }
@@ -281,6 +328,7 @@ export function OnboardingForm({ profile, exercises, bodyweight, editing }: { pr
           values={avoid}
           onChange={setAvoid}
           options={avoidable.map((e) => ({ value: e.id, title: e.name }))}
+          limit={12}
         />
         {/* keep avoided exercises that the current equipment filter hides */}
         {avoid.filter((id) => !avoidable.some((e) => e.id === id)).map((id) => (
