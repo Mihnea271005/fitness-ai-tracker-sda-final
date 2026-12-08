@@ -62,4 +62,74 @@ Notes on the Aalborg numbers (measured 2026-11-28):
   The new factors were chosen on these same 28 people, so a second dataset should confirm them.
 - The study doesn't document whether curls, raises and rows used dumbbells, a barbell or machines, so the measured ratios
   can't be copied straight into the catalog. The size of the gap still shows that the hand-set ratios are the weakest part.
+  **Resolved 2026-12-08:** the weights themselves show the equipment (see step 2 below).
 - Small sample (28 people, 21 men, mostly students). Treat these as a direction, not final numbers.
+
+## Step 2: measured exercise ratios (2026-12-08)
+
+Script: `ml/exercise_ratios.py` (prints the report; `--write` rebuilds `src/lib/ai/data/aalborg-exercises.csv`).
+Check: `src/lib/ai/exercise-ratio-eval.test.ts`.
+
+**Aalborg equipment, read from the weights.** Curls and triceps extensions come in steps of 2.926 kg, the row in steps of
+8.39 kg and the pulldown in steps of 7.81 kg. These are cable or machine stacks converted to kg. The lateral raise uses whole
+dumbbell sizes (5, 6, 7 ... 17.5 kg). So the Aalborg lateral raise matches the catalog's dumbbell lateral raise, and the
+pulldown and triceps extension match the cable lat pulldown and triceps pushdown. The cable curl and the machine row don't
+match a catalog exercise.
+
+**Hardy cross-check.** Hardy only publishes the median logged set per exercise, warm-ups included. The big lifts have more
+warm-up sets, so ratios of accessories to them run high. The one exercise in both sources with the same equipment, the dumbbell
+lateral raise, gives 0.168 in Hardy and 0.142 in Aalborg, so Hardy ratios were scaled by 0.85. That factor rests on a single
+exercise. The overhead press to bench ratio from Hardy's per-lifter percentiles (0.63) matches the catalog (0.62).
+
+| Exercise | Old | Aalborg | Hardy × 0.85 | New | Source |
+|---|---|---|---|---|---|
+| Lateral raise (DB) | 0.10 | 0.142 | 0.14 | 0.14 | both agree |
+| Lat pulldown | 0.75 | 0.60 | 0.80 | 0.60 | Aalborg, lower |
+| Triceps pushdown | 0.35 | 0.233 | 0.43 | 0.23 | Aalborg, lower |
+| Barbell row | 0.75 | | 0.70 | 0.80 | Hardy unscaled (0.83); two lab studies measured 0.91–0.92 |
+| Biceps curl (DB) | 0.17 | | 0.20 | 0.20 | Hardy |
+| DB bench press | 0.37 | | 0.42 | 0.40 | Hardy, rounded down |
+| Incline DB press | 0.33 | | 0.39 | 0.37 | Hardy, rounded down |
+| DB shoulder press | 0.25 | | 0.32 | 0.30 | Hardy, rounded down |
+| DB row | 0.38 | | 0.35 | 0.35 | Hardy |
+| Romanian deadlift (to deadlift) | 0.60 | | 0.73 | 0.70 | Hardy, rounded down |
+| Hip thrust (to deadlift) | 0.80 | | 0.76 | 0.75 | Hardy |
+| Leg press (to squat) | 1.80 | | 1.49 | 1.45 | Hardy, rounded down |
+| Bulgarian split squat (DB, to squat) | 0.15 | | 0.24 | 0.20 | Hardy, rounded down |
+
+Unchanged: the calf raise (Hardy's is a barbell calf raise, the catalog's is a machine one), the dumbbell triceps extension
+(unclear whether Hardy's is one or two dumbbells), and the goblet squat, lunge, dumbbell RDL and kettlebell swing (no data).
+
+Where the two sources disagree (pulldown, triceps), the lower one wins. A cable stack's printed weight varies between gyms
+and with pulley ratios, and a first set that's too light only costs one easy session.
+
+**Result on the 28 Aalborg people:**
+
+| Exercise | Error, old ratio | Error, new ratio | First set doable from the profile, old | New |
+|---|---|---|---|---|
+| Lateral raise | 30.5% (30% too light) | 18.2% | 96–100% | 96% |
+| Lat pulldown | 28.0% (20% too heavy) | 17.1% | 75–82% | 96% |
+| Triceps pushdown | 49.3% (49% too heavy) | 14.3% | 57–61% | 96% |
+
+The new pulldown and triceps ratios are medians of these same 28 people, so the error above is in-sample. With each person
+left out of their own ratio, the errors are 18.4% and 14.8%. The Hardy-based ratios have no ground-truth test yet.
+
+**Independent check (2026-12-08).** All the numbers above were recomputed from the raw files with separate code and matched.
+What the check added:
+
+- Ground truth exists for the row only. A prone bench pull (`other-unverified/pone288649.xlsx`, 28 people) and a chest-supported
+  row (`ac37g.xlsx`, 36 people) both measured about 0.91 of bench. That's why the barbell row is 0.80 and not Hardy's 0.70.
+  Those licences aren't verified, so they're used only to test against. Nothing with ground truth came out too heavy.
+- The 0.85 scale fits isolation lifts. For barbell accessories it's probably too harsh: between the big lifts, Hardy's
+  median-set ratios come out lower than its per-lifter ratios (overhead press to bench 0.59 vs 0.63). So the Hardy-based
+  compound ratios probably err light, which is the safe side.
+- Women and beginners have higher ratios than men and experienced lifters in Aalborg (for example, lat pulldown to bench is
+  0.80 for women vs 0.58 for men, and 0.85 for 0 years vs 0.56 for 3+ years). One ratio for everyone under-guesses for them by
+  about 30–40%. That's safe, and the first logged session corrects it, but a per-group ratio could help later. Only 7 women
+  and 4 beginners, so this needs more data first.
+- The Aalborg stack weights look like measured resistance, not the number printed on the stack (7.81 kg is not a plate size).
+  A gym-goer reads a higher number, so the cable guesses probably come out a little light.
+- Squat and deadlift relative to bench in four other datasets: about 1.5 and 1.85. Useful to check the cold-start model's
+  three predictions against each other later.
+- Pre-existing gap, not caused by the ratios: for a new, light user the first barbell row or overhead press can be below an
+  empty 20 kg bar, and a leg press below the empty sled. That needs a minimum load per equipment type.

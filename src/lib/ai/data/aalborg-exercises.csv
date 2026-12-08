@@ -1,0 +1,34 @@
+# 3-7RM tests of 28 adults (Aalborg University), the exercises that match the app's catalog.
+# Source: Jensen, C. B., Jensen, B. K. & Pedersen, M. K. (2019). 3-7-repetition-maximum weight and repetitions
+# from strength exercise tests. Zenodo. https://doi.org/10.5281/zenodo.3253731. Licence: CC BY 4.0.
+# Changes: only these columns kept, sex recoded from 1/2, weights rounded to 0.01 kg. Lat pulldown and triceps were on cable stacks,
+# the lateral raise used dumbbells. Built by ml/exercise_ratios.py.
+id,sex,age,bodyweight_kg,years_training,bench_kg,bench_reps,lateral_raise_kg,lateral_raise_reps,lat_pulldown_kg,lat_pulldown_reps,triceps_kg,triceps_reps
+Sub01,male,27,88.2,4,60,7,9,5,39.04,5,17.55,3
+Sub02,male,24,137.5,4,70,6,7,5,31.23,4,15.51,3
+Sub03,female,26,87.5,0,20,7,6,4,23.42,3,7.61,3
+Sub04,male,29,85.2,5,90,5,12.5,4,54.65,5,20.48,4
+Sub05,male,58,101.25,0,50,7,9,3,46.85,5,17.55,4
+Sub06,female,27,59.45,0,30,3,6,4,23.42,4,8.78,4
+Sub07,male,25,116.6,5,75,3,10,6,42.94,4,17.55,4
+Sub08,male,26,65.3,2,60,6,9,4,41.27,3,14.63,6
+Sub09,female,27,78.15,1,30,5,6,3,23.42,3,7.02,5
+Sub10,male,27,90.9,2,75,6,10,3,39.04,4,14.63,4
+Sub11,male,26,71.5,2,75,4,9,6,41.27,6,16.68,4
+Sub12,male,27,87.3,5,105,7,12.5,6,62.46,3,20.48,4
+Sub13,female,25,94.8,2,27.5,4,5,5,23.42,6,9.95,4
+Sub14,male,50,111.65,0,40,6,7,5,31.23,5,11.7,3
+Sub15,male,27,124.4,5,130,4,15,4,62.46,7,26.33,7
+Sub16,female,29,68.5,2,27.5,3,6,3,31.23,3,8.78,3
+Sub17,male,28,96.5,5,120,3,17.5,4,70.27,3,29.25,3
+Sub18,female,26,62.4,2,40,3,7,5,31.23,3,11.7,3
+Sub19,male,28,90.7,5,95,6,12.5,3,54.65,5,17.55,6
+Sub20,female,27,75.4,5,40,4,8,4,31.23,3,8.78,6
+Sub21,male,25,101,2,90,6,12.5,4,46.85,3,20.48,3
+Sub22,male,25,86.1,3,80,5,10,4,54.65,3,15.8,4
+Sub23,male,25,101.3,2,70,3,9,7,39.04,5,16.68,6
+Sub24,male,22,96.05,2,70,5,12.5,4,50.75,3,14.63,6
+Sub25,male,23,69.1,4,60,3,7,7,33.46,3,11.7,6
+Sub26,male,21,80.5,5,80,7,10,6,49.08,4,20.48,4
+Sub27,male,31,114,5,110,5,12.5,3,54.65,3,23.4,3
+Sub28,male,26,83,2,85,5,10,6,46.85,4,17.55,6

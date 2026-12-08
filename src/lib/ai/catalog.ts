@@ -2,8 +2,22 @@
 // pattern it trains, the minimum equipment it needs, and how to estimate it from the
 // three lifts the population model predicts.
 //
-// Ratios are typical strength relationships between lifts (estimated one-rep maxes),
-// used only until the user has logged the exercise. Dumbbell values are per dumbbell.
+// Ratios are strength relationships between lifts (estimated one-rep maxes), used
+// only until the user has logged the exercise. Dumbbell values are per dumbbell.
+//
+// Where they come from (ml/exercise_ratios.py, details in ml/DATA_SOURCES.md):
+// - lateral raise, lat pulldown, triceps pushdown: measured on 28 tested adults
+//   (Aalborg University), checked by exercise-ratio-eval.test.ts.
+// - barbell row: Hardy (below) gives 0.83 unscaled; two lab studies measured
+//   0.91-0.92 (testing only, licences unverified). Set just under both: 0.8.
+// - other dumbbell lifts, Romanian deadlift, hip thrust, leg press: median logged
+//   sets of thousands of app users (Hardy 2026), scaled by 0.85 to remove their
+//   warm-up bias, rounded down.
+// - overhead press, calf raise, goblet squat, lunge, dumbbell RDL, kettlebell swing
+//   and dumbbell triceps extension: hand-set, no usable data yet. Squat, bench and
+//   deadlift are the anchors themselves (ratio 1).
+// When the sources disagree, the lower ratio wins: a first set that's too light
+// costs one easy session, one that's too heavy can't be done.
 
 export type Pattern =
   | "squat"
@@ -49,27 +63,27 @@ export const CATALOG: Record<string, CatalogEntry> = {
   // ---- barbell / machine (gym)
   "bench-press": { pattern: "h_push", needs: "gym", compound: true, anchor: { lift: "bench", ratio: 1 } },
   "overhead-press": { pattern: "v_push", needs: "gym", compound: true, anchor: { lift: "bench", ratio: 0.62 } },
-  "incline-db-press": { pattern: "h_push", needs: "dumbbells", compound: true, anchor: { lift: "bench", ratio: 0.33 } },
-  "lateral-raise": { pattern: "delts", needs: "dumbbells", compound: false, anchor: { lift: "bench", ratio: 0.1 } },
+  "incline-db-press": { pattern: "h_push", needs: "dumbbells", compound: true, anchor: { lift: "bench", ratio: 0.37 } },
+  "lateral-raise": { pattern: "delts", needs: "dumbbells", compound: false, anchor: { lift: "bench", ratio: 0.14 } },
   deadlift: { pattern: "hinge", needs: "gym", compound: true, anchor: { lift: "deadlift", ratio: 1 } },
-  "barbell-row": { pattern: "h_pull", needs: "gym", compound: true, anchor: { lift: "bench", ratio: 0.75 } },
-  "lat-pulldown": { pattern: "v_pull", needs: "gym", compound: true, anchor: { lift: "bench", ratio: 0.75 } },
-  "bicep-curl": { pattern: "biceps", needs: "dumbbells", compound: false, anchor: { lift: "bench", ratio: 0.17 } },
-  "triceps-pushdown": { pattern: "triceps", needs: "gym", compound: false, anchor: { lift: "bench", ratio: 0.35 } },
+  "barbell-row": { pattern: "h_pull", needs: "gym", compound: true, anchor: { lift: "bench", ratio: 0.8 } },
+  "lat-pulldown": { pattern: "v_pull", needs: "gym", compound: true, anchor: { lift: "bench", ratio: 0.6 } },
+  "bicep-curl": { pattern: "biceps", needs: "dumbbells", compound: false, anchor: { lift: "bench", ratio: 0.2 } },
+  "triceps-pushdown": { pattern: "triceps", needs: "gym", compound: false, anchor: { lift: "bench", ratio: 0.23 } },
   squat: { pattern: "squat", needs: "gym", compound: true, anchor: { lift: "squat", ratio: 1 } },
-  "romanian-deadlift": { pattern: "hinge", needs: "gym", compound: true, anchor: { lift: "deadlift", ratio: 0.6 } },
-  "leg-press": { pattern: "squat", needs: "gym", compound: true, anchor: { lift: "squat", ratio: 1.8 } },
-  "hip-thrust": { pattern: "glutes", needs: "gym", compound: true, anchor: { lift: "deadlift", ratio: 0.8 } },
+  "romanian-deadlift": { pattern: "hinge", needs: "gym", compound: true, anchor: { lift: "deadlift", ratio: 0.7 } },
+  "leg-press": { pattern: "squat", needs: "gym", compound: true, anchor: { lift: "squat", ratio: 1.45 } },
+  "hip-thrust": { pattern: "glutes", needs: "gym", compound: true, anchor: { lift: "deadlift", ratio: 0.75 } },
   "calf-raise": { pattern: "calves", needs: "gym", compound: false, anchor: { lift: "squat", ratio: 0.8 } },
 
   // ---- dumbbells / kettlebell (home with weights)
-  "db-bench-press": { pattern: "h_push", needs: "dumbbells", compound: true, anchor: { lift: "bench", ratio: 0.37 } },
-  "db-shoulder-press": { pattern: "v_push", needs: "dumbbells", compound: true, anchor: { lift: "bench", ratio: 0.25 } },
-  "db-row": { pattern: "h_pull", needs: "dumbbells", compound: true, anchor: { lift: "bench", ratio: 0.38 } },
+  "db-bench-press": { pattern: "h_push", needs: "dumbbells", compound: true, anchor: { lift: "bench", ratio: 0.4 } },
+  "db-shoulder-press": { pattern: "v_push", needs: "dumbbells", compound: true, anchor: { lift: "bench", ratio: 0.3 } },
+  "db-row": { pattern: "h_pull", needs: "dumbbells", compound: true, anchor: { lift: "bench", ratio: 0.35 } },
   "goblet-squat": { pattern: "squat", needs: "dumbbells", compound: true, anchor: { lift: "squat", ratio: 0.35 } },
   "db-romanian-deadlift": { pattern: "hinge", needs: "dumbbells", compound: true, anchor: { lift: "deadlift", ratio: 0.25 } },
   "db-lunge": { pattern: "lunge", needs: "dumbbells", compound: true, anchor: { lift: "squat", ratio: 0.17 } },
-  "bulgarian-split-squat": { pattern: "lunge", needs: "dumbbells", compound: true, anchor: { lift: "squat", ratio: 0.15 } },
+  "bulgarian-split-squat": { pattern: "lunge", needs: "dumbbells", compound: true, anchor: { lift: "squat", ratio: 0.2 } },
   "db-triceps-extension": { pattern: "triceps", needs: "dumbbells", compound: false, anchor: { lift: "bench", ratio: 0.2 } },
   "kettlebell-swing": { pattern: "glutes", needs: "dumbbells", compound: true, anchor: { lift: "deadlift", ratio: 0.25 } },
 
