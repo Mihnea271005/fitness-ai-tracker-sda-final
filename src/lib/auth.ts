@@ -46,3 +46,17 @@ export const getCurrentUser = cache(async (): Promise<Profile> => {
     onboarded: Boolean(row?.onboarded_at),
   };
 });
+
+/**
+ * True when the user proved who they are (password, Google, or an email link) in the last
+ * `maxAgeS` seconds of this session. Guards password changes and account deletion, so a
+ * borrowed unlocked phone or a stolen cookie isn't enough. Uses the verified JWT's `amr` claim.
+ */
+export async function signedInRecently(maxAgeS = 10 * 60): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getClaims();
+  const amr = data?.claims?.amr;
+  if (error || !Array.isArray(amr)) return false;
+  const now = Date.now() / 1000;
+  return amr.some((e) => typeof e === "object" && e !== null && typeof e.timestamp === "number" && now - e.timestamp <= maxAgeS);
+}

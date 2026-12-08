@@ -66,9 +66,9 @@ export async function saveMeasurement(_prev: MeasurementState, form: FormData): 
 }
 
 export async function deleteMeasurement(id: string): Promise<{ error?: string }> {
-  await getCurrentUser();
+  const user = await getCurrentUser();
   const supabase = await createClient();
-  const { error } = await supabase.from("body_measurements").delete().eq("id", id);
+  const { error } = await supabase.from("body_measurements").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { error: "Couldn't delete the entry." };
   revalidatePath("/", "layout");
   return {};

@@ -15,10 +15,12 @@ import type { BodyMeasurement, Exercise, PersonalGoal, Routine, SetType, Workout
 export const getTimeZone = cache(async (): Promise<string> => {
   await connection();
   const tz = (await cookies()).get("tz")?.value;
-  if (!tz) return "UTC";
+  if (!tz || tz.length > 64) return "UTC";
   try {
-    new Intl.DateTimeFormat("en", { timeZone: tz });
-    return tz;
+    // Canonical IANA name only ("Europe/London", "UTC"). Intl also accepts "+01:00" and
+    // lowercase names, which calendar apps can't resolve (the calendar export uses this).
+    const canonical = new Intl.DateTimeFormat("en", { timeZone: tz }).resolvedOptions().timeZone;
+    return /^(UTC|[A-Za-z_]+(\/[A-Za-z0-9_+-]+)+)$/.test(canonical) ? canonical : "UTC";
   } catch {
     return "UTC";
   }

@@ -30,11 +30,16 @@ function readForm(form: FormData) {
 const duplicate = (code?: string) => code === "23505";
 
 /** A custom exercise can't share a built-in's name (two "Bench Press" rows would be confusing). */
-async function clashesWithBuiltIn(supabase: Awaited<ReturnType<typeof createClient>>, name: string) {
+async function clashesWithBuiltIn(supabase: Awaited<ReturnType<typeof createClient>>, name: string): Promise<boolean | "error"> {
   // Escape LIKE wildcards (PostgREST also reads * as %): exact, case-insensitive match.
   const pattern = name.replace(/[\\%_*]/g, (c) => `\\${c}`);
-  const { data } = await supabase.from("exercises").select("id").is("owner_id", null).ilike("name", pattern).limit(1);
+  const { data, error } = await supabase.from("exercises").select("id").is("owner_id", null).ilike("name", pattern).limit(1);
+  if (error) return "error"; // a failed check isn't "no clash"
   return !!data?.length;
+}
+async function nameProblem(supabase: Awaited<ReturnType<typeof createClient>>, name: string) {
+  const clash = await clashesWithBuiltIn(supabase, name);
+  return clash === "error" ? "Couldn't save the exercise." : clash ? BUILT_IN_CLASH : null;
 }
 const BUILT_IN_CLASH = "There's already a built-in exercise with that name. Use it, or pick a different name.";
 
@@ -43,7 +48,8 @@ export async function createExercise(_prev: ExerciseFormState, form: FormData): 
   const parsed = readForm(form);
   if (!parsed.values) return { error: parsed.error };
   const supabase = await createClient();
-  if (await clashesWithBuiltIn(supabase, parsed.values.name)) return { error: BUILT_IN_CLASH };
+  const problem = await nameProblem(supabase, parsed.values.name);
+  if (problem) return { error: problem };
   const { data, error } = await supabase.from("exercises").insert(parsed.values).select("id").single();
   if (error) return { error: duplicate(error.code) ? "You already have an exercise with that name." : "Couldn't save the exercise." };
   revalidatePath("/", "layout");
@@ -51,14 +57,15 @@ export async function createExercise(_prev: ExerciseFormState, form: FormData): 
 }
 
 export async function updateExercise(id: string, _prev: ExerciseFormState, form: FormData): Promise<ExerciseFormState> {
-  await getCurrentUser();
+  const user = await getCurrentUser();
   const parsed = readForm(form);
   if (!parsed.values) return { error: parsed.error };
   const { kind: _kind, ...changes } = parsed.values; // the type can't change once created
   void _kind;
   const supabase = await createClient();
-  if (await clashesWithBuiltIn(supabase, changes.name)) return { error: BUILT_IN_CLASH };
-  const { data, error } = await supabase.from("exercises").update(changes).eq("id", id).select("id");
+  const problem = await nameProblem(supabase, changes.name);
+  if (problem) return { error: problem };
+  const { data, error } = await supabase.from("exercises").update(changes).eq("id", id).eq("owner_id", user.id).select("id");
   if (error) return { error: duplicate(error.code) ? "You already have an exercise with that name." : "Couldn't save the exercise." };
   if (!data?.length) return { error: "You can only edit your own exercises." };
   revalidatePath("/", "layout");
@@ -67,11 +74,11 @@ export async function updateExercise(id: string, _prev: ExerciseFormState, form:
 
 /** Deletes a custom exercise; if it's used in workouts or routines, archives it instead so history keeps its name. */
 export async function deleteExercise(id: string): Promise<{ error?: string }> {
-  await getCurrentUser();
+  const user = await getCurrentUser();
   const supabase = await createClient();
-  const { data, error } = await supabase.from("exercises").delete().eq("id", id).select("id");
+  const { data, error } = await supabase.from("exercises").delete().eq("id", id).eq("owner_id", user.id).select("id");
   if (error?.code === "23503") {
-    const { error: archiveError } = await supabase.from("exercises").update({ archived: true }).eq("id", id);
+    const { error: archiveError } = await supabase.from("exercises").update({ archived: true }).eq("id", id).eq("owner_id", user.id);
     if (archiveError) return { error: "Couldn't remove the exercise." };
   } else if (error) {
     return { error: "Couldn't remove the exercise." };

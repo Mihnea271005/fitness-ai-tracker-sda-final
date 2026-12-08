@@ -1,8 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { hasSupabaseEnv, supabaseEnv } from "./env";
+import { hasSupabaseEnv, secureCookies, supabaseEnv } from "./env";
 
-const APP_PATHS = ["/home", "/workout", "/history", "/exercises", "/progress", "/settings", "/update-password", "/routines", "/body", "/export", "/onboarding", "/plan"];
+const APP_PATHS = ["/home", "/workout", "/history", "/exercises", "/progress", "/settings", "/update-password", "/routines", "/body", "/export", "/onboarding", "/plan", "/achievements", "/share"];
 const AUTH_PATHS = ["/login", "/signup", "/forgot-password"];
 
 const DETAIL_PAGE = /^\/(history|exercises|routines)\/([^/]+)(\/edit)?\/?$/;
@@ -21,6 +21,7 @@ export async function updateSession(request: NextRequest) {
   let sessionHeaders: Record<string, string> = {}; // cache headers Supabase sets with a refreshed session
   const { url, key } = supabaseEnv();
   const supabase = createServerClient(url, key, {
+    cookieOptions: { secure: secureCookies() },
     cookies: {
       getAll() {
         return request.cookies.getAll();

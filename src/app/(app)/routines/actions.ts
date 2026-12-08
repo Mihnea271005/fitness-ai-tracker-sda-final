@@ -22,7 +22,7 @@ export async function saveRoutine(input: RoutineInput): Promise<{ id?: string; e
   const name = String(input?.name ?? "").trim().slice(0, 60);
   if (!name) return { error: "Give the routine a name." };
   const visible = await getExerciseMap();
-  const exercises = (Array.isArray(input.exercises) ? input.exercises.slice(0, 30) : [])
+  const exercises = (Array.isArray(input?.exercises) ? input.exercises.slice(0, 30) : [])
     .filter((e) => visible.has(e?.exerciseId))
     .map((e) => ({
       exercise_id: e.exerciseId,
@@ -34,7 +34,7 @@ export async function saveRoutine(input: RoutineInput): Promise<{ id?: string; e
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_routine", {
-    payload: { id: input.id ?? null, name, notes: String(input.notes ?? "").slice(0, 1000), exercises },
+    payload: { id: typeof input.id === "string" ? input.id : null, name, notes: String(input.notes ?? "").slice(0, 1000), exercises },
   });
   if (error || !data) return { error: "Couldn't save the routine." };
   revalidatePath("/", "layout");
@@ -42,9 +42,9 @@ export async function saveRoutine(input: RoutineInput): Promise<{ id?: string; e
 }
 
 export async function deleteRoutine(id: string): Promise<{ error?: string }> {
-  await getCurrentUser();
+  const user = await getCurrentUser();
   const supabase = await createClient();
-  const { error } = await supabase.from("routines").delete().eq("id", id);
+  const { error } = await supabase.from("routines").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { error: "Couldn't delete the routine." };
   revalidatePath("/", "layout");
   redirect("/workout");

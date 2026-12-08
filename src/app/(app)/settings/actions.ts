@@ -1,8 +1,7 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, signedInRecently } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export interface ProfilePatch {
@@ -39,11 +38,17 @@ export async function updateProfile(patch: ProfilePatch): Promise<{ error?: stri
   return {};
 }
 
-export async function deleteAccount(): Promise<{ error?: string }> {
+/** Deletes the account and all its data. The client clears this device's copies, then leaves. */
+export async function deleteAccount(): Promise<{ error?: string; ok?: true }> {
   await getCurrentUser();
+  // A borrowed unlocked phone or a stolen cookie shouldn't be enough to wipe someone's account.
+  if (!(await signedInRecently())) return { error: "For your security, sign out and back in, then delete your account within 10 minutes." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("delete_my_account");
-  if (error) return { error: "Couldn't delete your account. Please try again." };
+  if (error) {
+    console.error("[settings] delete_my_account failed:", error.message);
+    return { error: "Couldn't delete your account. Please try again." };
+  }
   await supabase.auth.signOut();
-  redirect("/");
+  return { ok: true };
 }

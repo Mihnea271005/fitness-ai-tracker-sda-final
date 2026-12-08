@@ -7,7 +7,8 @@ import { SegmentedControl, Sheet, Toggle } from "./ui/interactive";
 import { deleteAccount, updateProfile, type ProfilePatch } from "@/app/(app)/settings/actions";
 import { signOut } from "@/app/(auth)/actions";
 import { deleteAllWorkouts } from "@/app/(app)/workout/actions";
-import { REST_TIMER_PREF, useBooleanPref } from "@/lib/prefs";
+import { REST_TIMER_PREF, clearPersonalData, useBooleanPref } from "@/lib/prefs";
+import { useActiveWorkout } from "./workout/workout-context";
 import type { Profile, Unit } from "@/lib/types";
 
 function RowIcon({ bg, children }: { bg: string; children: React.ReactNode }) {
@@ -21,6 +22,12 @@ export function SettingsView({ profile }: { profile: Profile }) {
   const [restTimer, setRestTimer] = useBooleanPref(REST_TIMER_PREF, true); // per device
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const { discard } = useActiveWorkout();
+  /** Forget this person's unfinished workout on this device (memory first, so it isn't saved back). */
+  const forgetDevice = () => {
+    discard();
+    clearPersonalData();
+  };
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(profile.displayName);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -258,7 +265,7 @@ export function SettingsView({ profile }: { profile: Profile }) {
 
       <ListSection>
         <li>
-          <form action={signOut}>
+          <form action={signOut} onSubmit={forgetDevice}>
             <button type="submit" className="-ml-4 flex min-h-11 w-[calc(100%+1rem)] items-center gap-3 py-2.5 pr-4 pl-4 text-left text-body text-red-text hover:bg-fill-3">
               <LogOut className="size-5" aria-hidden /> Sign out
             </button>
@@ -341,7 +348,10 @@ export function SettingsView({ profile }: { profile: Profile }) {
               onClick={() =>
                 startTransition(async () => {
                   const res = await deleteAccount();
-                  if (res?.error) {
+                  if (res?.ok) {
+                    forgetDevice();
+                    window.location.replace("/");
+                  } else if (res?.error) {
                     setConfirmDelete(false);
                     setError(res.error);
                   }

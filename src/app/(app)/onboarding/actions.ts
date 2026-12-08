@@ -70,7 +70,8 @@ export async function saveTrainingProfile(_prev: OnboardingState, form: FormData
 
   if (weightKg !== null) {
     const today = localYmd(new Date(), await getTimeZone());
-    await supabase.from("body_measurements").upsert({ measured_on: today, weight_kg: weightKg }, { onConflict: "user_id,measured_on" });
+    const { error: weightError } = await supabase.from("body_measurements").upsert({ measured_on: today, weight_kg: weightKg }, { onConflict: "user_id,measured_on" });
+    if (weightError) return { error: "Your profile is saved, but your body weight wasn't. Add it on the Body page." };
   }
 
   revalidatePath("/", "layout");

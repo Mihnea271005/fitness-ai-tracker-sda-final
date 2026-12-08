@@ -120,8 +120,9 @@ export async function saveGoal(_prev: GoalFormState, form: FormData): Promise<Go
   const { data: created, error } = await supabase.from("goals").insert(row).select("id").single();
   if (error || !created) return { error: "Couldn't save the goal." };
   const old = supabase.from("goals").delete().eq("user_id", user.id).neq("id", created.id);
-  // If this fails, both goals simply show until the next save; nothing is lost.
-  await (kind === "exercise" ? old.eq("exercise_id", exercise!.id) : old.eq("kind", "body_weight"));
+  // If this fails, both goals simply show until the next save; nothing is lost, so don't fail the save.
+  const { error: oldError } = await (kind === "exercise" ? old.eq("exercise_id", exercise!.id) : old.eq("kind", "body_weight"));
+  if (oldError) console.error("[goals] couldn't remove the replaced goal:", oldError.message);
   revalidatePath("/", "layout");
   return { saved: Date.now() };
 }

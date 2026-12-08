@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const code = searchParams.get("code");
   const nextParam = searchParams.get("next") ?? "/home";
-  const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/home";
+  const next = nextParam.startsWith("/") && !nextParam.startsWith("//") && !nextParam.startsWith("/\\") ? nextParam : "/home";
 
   if (code) {
     const supabase = await createClient();
@@ -18,6 +18,6 @@ export async function GET(request: NextRequest) {
     if (!error) return NextResponse.redirect(`${origin}${next}`);
   }
 
-  const message = searchParams.get("error_description") ?? "That link is invalid or has expired. Please try again.";
-  return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(message)}`);
+  // A fixed code, never the provider's text: /login shows only messages it knows (auth-form.tsx).
+  return NextResponse.redirect(`${origin}/login?error=link`);
 }

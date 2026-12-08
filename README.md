@@ -17,8 +17,9 @@ A workout tracker for phone, tablet and desktop with a built-in AI coach. You lo
 ## Setup
 
 1. Create a free Supabase project. Run the files in [`supabase/migrations/`](supabase/migrations/) in order in its SQL Editor.
-2. Copy `.env.example` to `.env.local` and fill in the project URL and publishable key.
-3. In Supabase → Authentication → URL Configuration, add `http://localhost:3000/**` to the Redirect URLs.
+2. Copy `.env.example` to `.env.local` and fill in the project URL and publishable key. Set `SITE_URL` to every address you open the app by (localhost works without it on the dev server).
+3. In Supabase → Authentication → URL Configuration, add `http://localhost:3000/**` to the Redirect URLs. List only addresses you own: never a bare `**` wildcard, or a password-reset link could be sent somewhere else.
+4. Recommended in Supabase → Authentication: turn on email confirmation, so sign-up can't be used to check who has an account.
 
 ## The AI coach
 
@@ -56,7 +57,7 @@ Planned training data sources and their licences are listed in [`ml/DATA_SOURCES
 
 ## Running it
 
-Requires Node.js 20 or later.
+Requires Node.js 20.19 or later (22.12+ recommended).
 
 ```bash
 npm install

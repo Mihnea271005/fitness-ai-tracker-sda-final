@@ -2,7 +2,10 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { signedInRecently } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+
+const REAUTH_PASSWORD = "For your security, changing your password needs a recent sign-in. Request a new reset link, or sign out and back in, then try again.";
 
 export interface AuthState {
   error?: string;
@@ -13,13 +16,34 @@ export interface AuthState {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-async function siteOrigin() {
+/** The addresses this app runs at, from SITE_URL (comma-separated; the first is the main one). */
+function siteUrls(): string[] {
+  return (process.env.SITE_URL ?? "")
+    .split(",")
+    .map((u) => {
+      try {
+        return new URL(u.trim()).origin;
+      } catch {
+        return "";
+      }
+    })
+    .filter(Boolean);
+}
+
+/**
+ * The address to put into email and Google sign-in links, or null if there's none we trust.
+ * Never just the request's own Origin/Host headers: a script can send any value there, and
+ * would get a password-reset link that points at its own site. So the request's address is
+ * used only if it's listed in SITE_URL (or is localhost on the dev server); otherwise the
+ * main SITE_URL.
+ */
+async function siteOrigin(): Promise<string | null> {
   const h = await headers();
-  const origin = h.get("origin");
-  if (origin) return origin;
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  const proto = h.get("x-forwarded-proto") ?? "http";
-  return `${proto}://${host}`;
+  const requested = h.get("origin") ?? `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
+  const allowed = siteUrls();
+  if (allowed.includes(requested)) return requested;
+  if (process.env.NODE_ENV === "development" && /^http:\/\/localhost(:\d+)?$/.test(requested)) return requested;
+  return allowed[0] ?? null;
 }
 
 /**
@@ -36,6 +60,7 @@ function isIpOrigin(origin: string) {
   }
 }
 const IP_HINT = "Open the app by name (like localhost) instead of by IP address to use this.";
+const ORIGIN_HINT = "This address isn't set up for sign-in links yet. Add it to SITE_URL in .env.local.";
 
 /** Only allow same-site relative paths, so ?next= can't redirect off-site. */
 function safeNext(next: FormDataEntryValue | null) {
@@ -52,7 +77,6 @@ function friendly(message: string): string {
   const m = message.toLowerCase();
   if (m.includes("invalid login credentials")) return "That email and password don't match. Check them and try again.";
   if (m.includes("email not confirmed")) return "Please confirm your email first. We sent you a link when you signed up.";
-  if (m.includes("already registered") || m.includes("already been registered")) return "An account with this email already exists. Try logging in instead.";
   if (m.includes("password should be") || m.includes("weak password")) return "Choose a stronger password: at least 8 characters, mixing letters and numbers.";
   if (m.includes("rate limit") || m.includes("too many")) return "Too many attempts. Wait a minute and try again.";
   if (m.includes("provider is not enabled")) return "Google sign-in isn't switched on for this project yet.";
@@ -78,6 +102,9 @@ export async function signIn(_prev: AuthState, form: FormData): Promise<AuthStat
   redirect(safeNext(form.get("next")));
 }
 
+const CHECK_EMAIL = (email: string) =>
+  `If ${email} is new here, we sent it a link: open it on this device to finish signing up. Already have an account? Log in or reset your password instead.`;
+
 export async function signUp(_prev: AuthState, form: FormData): Promise<AuthState> {
   const name = str(form, "name").slice(0, 60);
   const email = str(form, "email");
@@ -92,28 +119,32 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    // On a raw-IP origin the redirect would get the request blocked (see isIpOrigin). Leaving
-    // it out falls back to the project's Site URL, and it's only used if confirmation emails are on.
-    options: { data: { display_name: name }, ...(isIpOrigin(origin) ? {} : { emailRedirectTo: `${origin}/auth/callback?next=/onboarding` }) },
+    // With no trusted origin, or a raw-IP one (which would get the request blocked, see isIpOrigin),
+    // leave it out: Supabase then uses the project's Site URL. Only used if confirmation emails are on.
+    options: { data: { display_name: name }, ...(!origin || isIpOrigin(origin) ? {} : { emailRedirectTo: `${origin}/auth/callback?next=/onboarding` }) },
   });
+  // Same answer as a new sign-up, so the form can't be used to find out who has an account.
+  // (With email confirmation switched on, Supabase itself already answers this way.)
+  if (error && (error.code === "user_already_exists" || /already (been )?registered/i.test(error.message))) return { message: CHECK_EMAIL(email) };
   if (error) {
     console.error(`[auth] signUp failed (status ${error.status ?? "?"}, code ${error.code ?? "?"}): ${error.message}`);
     return { error: friendly(error.message), values };
   }
   if (data.session) redirect("/onboarding"); // email confirmation is turned off in Supabase
-  return { message: `We sent a confirmation link to ${email}. Open it on this device to finish signing up.` };
+  return { message: CHECK_EMAIL(email) };
 }
 
 export async function signInWithGoogle(form: FormData) {
   const origin = await siteOrigin();
+  if (!origin) redirect("/login?error=origin");
   // Google has to send the user back to this address, which can't be a raw IP (see isIpOrigin).
-  if (isIpOrigin(origin)) redirect(`/login?error=${encodeURIComponent(IP_HINT)}`);
+  if (isIpOrigin(origin)) redirect("/login?error=ip");
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: { redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(safeNext(form.get("next")))}` },
   });
-  if (error || !data.url) redirect(`/login?error=${encodeURIComponent(friendly(error?.message ?? ""))}`);
+  if (error || !data.url) redirect(`/login?error=${/provider is not enabled/i.test(error?.message ?? "") ? "google-off" : "google"}`);
   redirect(data.url);
 }
 
@@ -121,6 +152,7 @@ export async function requestPasswordReset(_prev: AuthState, form: FormData): Pr
   const email = str(form, "email");
   if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address.", values: { email } };
   const origin = await siteOrigin();
+  if (!origin) return { error: ORIGIN_HINT, values: { email } };
   // The reset link must lead back to this address, which can't be a raw IP (see isIpOrigin).
   if (isIpOrigin(origin)) return { error: IP_HINT, values: { email } };
   const supabase = await createClient();
@@ -137,6 +169,9 @@ export async function updatePassword(_prev: AuthState, form: FormData): Promise<
   const confirm = typeof form.get("confirm") === "string" ? (form.get("confirm") as string) : "";
   if (password.length < 8) return { error: "Your password needs at least 8 characters." };
   if (password !== confirm) return { error: "The two passwords don't match." };
+  // Someone holding an unlocked phone shouldn't be able to lock the owner out. A reset link
+  // counts as a fresh sign-in, so the normal "forgot password" flow still works.
+  if (!(await signedInRecently())) return { error: REAUTH_PASSWORD };
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return { error: friendly(error.message) };

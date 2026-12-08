@@ -101,6 +101,16 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     }
   }, [workout, loaded]);
 
+  // Signed out in another tab (which clears the saved workout): forget it here too, so this
+  // tab can't write the previous person's workout back.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === KEY && e.newValue === null) setWorkout(null);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   const mutate = useCallback((fn: (w: ActiveWorkout) => ActiveWorkout) => setWorkout((w) => (w ? fn(w) : w)), []);
 
   const value = useMemo<Ctx>(

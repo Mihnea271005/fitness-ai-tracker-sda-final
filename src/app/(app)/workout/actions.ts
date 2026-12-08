@@ -95,9 +95,9 @@ export async function saveWorkout(draft: DraftWorkoutInput): Promise<{ id?: stri
 }
 
 export async function deleteWorkout(id: string): Promise<{ error?: string }> {
-  await getCurrentUser();
+  const user = await getCurrentUser();
   const supabase = await createClient();
-  const { error } = await supabase.from("workouts").delete().eq("id", id);
+  const { error } = await supabase.from("workouts").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { error: "Couldn't delete this workout." };
   revalidatePath("/", "layout");
   redirect("/history");

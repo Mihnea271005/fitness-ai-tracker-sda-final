@@ -55,9 +55,18 @@ function NextField() {
   const next = useSearchParams().get("next");
   return next ? <input type="hidden" name="next" value={next} /> : null;
 }
+/** ?error= carries a code, not text, so a crafted link can't put its own words on this page. */
+const URL_ERRORS: Record<string, string> = {
+  link: "That link is invalid or has expired. Please try again.",
+  google: "Google sign-in didn't work. Please try again.",
+  "google-off": "Google sign-in isn't switched on for this project yet.",
+  ip: "Open the app by name (like localhost) instead of by IP address to use this.",
+  origin: "This address isn't set up for sign-in links yet. Add it to SITE_URL in .env.local.",
+};
 function UrlError() {
-  const error = useSearchParams().get("error");
-  return error ? <Alert kind="error">{error}</Alert> : null;
+  const code = useSearchParams().get("error");
+  const message = code ? URL_ERRORS[code] : undefined;
+  return message ? <Alert kind="error">{message}</Alert> : null;
 }
 
 function Alert({ kind, children }: { kind: "error" | "info"; children: React.ReactNode }) {

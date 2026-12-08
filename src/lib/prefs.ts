@@ -8,6 +8,23 @@ import { useCallback, useSyncExternalStore } from "react";
 
 const EVENT = "fitness-prefs-change";
 
+/**
+ * Data that belongs to the signed-in person rather than the device: an unfinished workout
+ * and the last training place. Cleared on sign-out and account deletion, so the next person
+ * on a shared device doesn't see it. Device settings (like the rest timer) stay.
+ */
+const PERSONAL_KEYS = ["active-workout-v2", "ai-location"];
+
+export function clearPersonalData() {
+  for (const key of PERSONAL_KEYS) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      /* storage unavailable: nothing stored */
+    }
+  }
+}
+
 function read(key: string): string | null {
   try {
     return window.localStorage.getItem(key);
