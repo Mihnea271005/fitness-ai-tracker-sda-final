@@ -83,4 +83,10 @@ npm run build
 
 - **`page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:3000/...`**: the dev server isn't running. Start it (above).
 - **`usage: driver.mjs smoke | …` for a `shot` command**: the path started with `/` and Git Bash rewrote it. Drop the slash.
+- **`browserType.launch: Target page, context or browser has been closed`** with Edge exiting at once (code 0),
+  even with no Edge windows open: seen with Edge 158 on 2026-12-08, where Edge started as Node's child process
+  quits but a detached one runs. The driver handles this itself: it starts Edge detached with a temporary
+  profile, connects over CDP, and on close shuts that Edge down and deletes the profile. Nothing to do unless
+  Edge isn't at the default install path; then set `EDGE_PATH`. Leftovers, if a run is killed mid-way, are
+  `msedge.exe` processes whose command line contains `fitness-edge-`, plus `%TEMP%\fitness-edge-*` folders.
 - **A stuck `node` test process** that the permission system won't let you stop: it times out on its own; ask the user to end it in Task Manager if it matters.

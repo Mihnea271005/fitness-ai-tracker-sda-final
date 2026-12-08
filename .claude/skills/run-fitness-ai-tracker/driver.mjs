@@ -1,5 +1,6 @@
 // Agent driver for the Fitness AI Tracker: drives the running dev server in headless
-// Microsoft Edge (playwright-core, channel "msedge" — no browser download needed).
+// Microsoft Edge (playwright-core, channel "msedge" — no browser download needed). If Edge
+// won't start as a child process, it is started detached and driven over CDP instead.
 //
 // CLI (run from the repo root):
 //   node .claude/skills/run-fitness-ai-tracker/driver.mjs smoke
@@ -11,19 +12,76 @@
 // (Settings → Delete account cascades to all of its data).
 
 import { chromium } from "playwright-core";
-import { mkdirSync } from "node:fs";
+import { spawn, execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const SHOTS = process.env.SHOTS_DIR ?? join(dirname(fileURLToPath(import.meta.url)), "shots");
+const EDGE_EXE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+
+/**
+ * Starts headless Edge as a detached process and connects to it over CDP.
+ * Fallback for Windows machines where Edge launched as Node's child exits at once with
+ * code 0 ("Target page, context or browser has been closed"; seen with Edge 158).
+ * Returns { browser, stop } where stop() ends that Edge and removes its profile.
+ */
+async function launchDetachedEdge() {
+  const profile = mkdtempSync(join(tmpdir(), "fitness-edge-"));
+  const child = spawn(
+    process.env.EDGE_PATH ?? EDGE_EXE,
+    ["--headless", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "about:blank"],
+    { detached: true, stdio: "ignore" },
+  );
+  child.unref();
+  let browser;
+  // The spawned msedge.exe hands off to other processes, so killing its PID isn't enough:
+  // ask Edge to quit over CDP, then kill anything still using this profile.
+  const stop = async () => {
+    if (browser) {
+      try { await (await browser.newBrowserCDPSession()).send("Browser.close"); } catch { /* already closed */ }
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+    try {
+      execFileSync("powershell.exe", ["-NoProfile", "-Command",
+        `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${profile}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
+      ], { stdio: "ignore" });
+    } catch { /* nothing left */ }
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* still locked: left in temp */ }
+  };
+  // Edge writes the port it picked to DevToolsActivePort in the profile.
+  const portFile = join(profile, "DevToolsActivePort");
+  for (let i = 0; i < 60 && !existsSync(portFile); i++) await new Promise((r) => setTimeout(r, 250));
+  if (!existsSync(portFile)) { await stop(); throw new Error("Detached Edge did not start (no DevToolsActivePort after 15 s)"); }
+  const port = readFileSync(portFile, "utf8").split(/\r?\n/)[0];
+  try {
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+    return { browser, stop };
+  } catch (e) {
+    await stop();
+    throw e;
+  }
+}
+
+/** Launches headless Edge the normal way, falling back to launchDetachedEdge() on Windows. */
+async function launchBrowser() {
+  try {
+    const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? "msedge", headless: true });
+    return { browser, stop: async () => {} };
+  } catch (e) {
+    if (process.platform !== "win32" || !/has been closed/.test(e.message)) throw e;
+    return launchDetachedEdge();
+  }
+}
 
 /**
  * Opens headless Edge. Options: { mobile } 390×844 touch, { dark }, { reducedMotion }.
  * `errors` collects console errors, page exceptions and 5xx responses.
  */
 export async function open(area = "run", opts = {}) {
-  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? "msedge", headless: true });
+  const { browser, stop } = await launchBrowser();
   const context = await browser.newContext({
     viewport: opts.mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 },
     isMobile: !!opts.mobile,
@@ -47,7 +105,11 @@ export async function open(area = "run", opts = {}) {
     await page.screenshot({ path: file, fullPage: true });
     return file;
   };
-  return { browser, context, page, shot, errors, close: () => browser.close() };
+  const close = async () => {
+    await stop();
+    await browser.close().catch(() => {});
+  };
+  return { browser, context, page, shot, errors, close };
 }
 
 /** Waits until the dev server has finished streaming the page (no "Rendering…" indicator, a heading shown). */
