@@ -84,4 +84,26 @@ describe("exercise ratios on 28 tested adults", () => {
     console.table(rows.map((r) => ({ ...r, doable: `${Math.round(r.doable * 100)}%` })));
     for (const r of rows) expect(r.doable, `${r.exercise} × ${r.reps}`).toBeGreaterThanOrEqual(0.9);
   });
+
+  it("as custom exercises (only movement and equipment known), the first set is doable for at least 9 in 10 people", () => {
+    // The same tests, as if each exercise were one the user made up: no slug, so the AI
+    // only has the movement and equipment to go on (customEntry in catalog.ts).
+    const AS_CUSTOM = [
+      { column: "bench", movement: "h_push", muscle: "chest", equipment: "barbell", inc: 2.5 },
+      { column: "lateral_raise", movement: "delts", muscle: "shoulders", equipment: "dumbbell", inc: 1 },
+      { column: "lat_pulldown", movement: "v_pull", muscle: "back", equipment: "cable", inc: 2.5 },
+      { column: "triceps", movement: "triceps", muscle: "triceps", equipment: "cable", inc: 2.5 },
+    ] as const;
+    const rows = AS_CUSTOM.flatMap((t) =>
+      [8, 12].map((reps) => {
+        const ex: Exercise = { id: `custom-${t.column}`, ownerId: "u1", slug: null, name: t.column, kind: "strength", primaryMuscle: t.muscle, equipment: t.equipment, weightIncrementKg: t.inc, archived: false, movement: t.movement };
+        const sets = all.map((p) => suggestStart(ex, estimateExercise(ex, [], p.profile, NOW), { sets: 3, reps, restSeconds: 90 }, "kg"));
+        expect(sets.every(Boolean), `${t.column}: every person gets a first set`).toBe(true);
+        const ratio = all.map((p, i) => epley(sets[i]!.values.weightKg!, reps) / p.max[t.column]);
+        return { exercise: `custom ${t.column}`, reps, doable: ratio.filter((r) => r <= 1).length / all.length, "first set / max": +mean(ratio).toFixed(2) };
+      }),
+    );
+    console.table(rows.map((r) => ({ ...r, doable: `${Math.round(r.doable * 100)}%` })));
+    for (const r of rows) expect(r.doable, `${r.exercise} × ${r.reps}`).toBeGreaterThanOrEqual(0.9);
+  });
 });

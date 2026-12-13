@@ -6,11 +6,19 @@ import { getCurrentUser } from "@/lib/auth";
 import { getExerciseMap, getTimeZone } from "@/lib/data";
 import { fromDisplayWeight, localYmd } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
-import { checkBody } from "@/lib/limits";
+import { checkAboutYou, type AboutYouField } from "@/lib/limits";
 
 export interface OnboardingState {
   error?: string;
+  /** fields to mark as wrong */
+  fields?: AboutYouField[];
 }
+
+/** null = left empty, NaN = not a number (so the check can say so instead of ignoring it). */
+const num = (v: FormDataEntryValue | null) => {
+  const s = String(v ?? "").trim().replace(",", ".");
+  return s === "" ? null : Number(s);
+};
 
 const pick = <T extends string>(v: FormDataEntryValue | null, allowed: readonly T[]): T | null => (allowed.includes(v as T) ? (v as T) : null);
 const int = (v: FormDataEntryValue | null) => {
@@ -21,14 +29,13 @@ const int = (v: FormDataEntryValue | null) => {
 export async function saveTrainingProfile(_prev: OnboardingState, form: FormData): Promise<OnboardingState> {
   const user = await getCurrentUser();
 
-  const birthYear = int(form.get("birthYear"));
-  const thisYear = new Date().getUTCFullYear();
-  if (birthYear !== null && (birthYear < thisYear - 100 || birthYear > thisYear - 13)) return { error: "Check your year of birth (you need to be at least 13)." };
-  const height = int(form.get("height"));
-  const weightRaw = String(form.get("weight") ?? "").trim().replace(",", ".");
-  const weightKg = weightRaw ? fromDisplayWeight(Number(weightRaw), user.unit) : null;
-  const bodyProblem = checkBody(weightKg, height, user.unit);
-  if (bodyProblem) return { error: bodyProblem };
+  const birthYear = num(form.get("birthYear"));
+  const heightRaw = num(form.get("height"));
+  const weightRaw = num(form.get("weight"));
+  const weightKg = weightRaw === null ? null : fromDisplayWeight(weightRaw, user.unit);
+  const problems = checkAboutYou({ birthYear, heightCm: heightRaw, weightKg }, user.unit, new Date().getFullYear());
+  if (problems.messages.length) return { error: problems.messages.join(" "), fields: problems.fields };
+  const height = heightRaw === null ? null : Math.round(heightRaw);
   const days = int(form.get("days"));
   const minutes = int(form.get("minutes"));
 

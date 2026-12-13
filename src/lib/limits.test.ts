@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkBody, checkSet, unusualSet } from "./limits";
+import { checkAboutYou, checkBirthYear, checkBody, checkSet, unusualSet } from "./limits";
 import { estimateExercise } from "./ai/estimator";
 import { goalStatus } from "./ai/goals";
 import type { Exercise, Workout, WorkoutSet } from "./types";
@@ -86,5 +86,28 @@ describe("the AI ignores impossible sets already in the data", () => {
   it("an impossible set doesn't mark a goal achieved", () => {
     const g = { id: "g", kind: "exercise" as const, exerciseId: squat.id, targetWeightKg: 200, targetReps: 1, createdAt: new Date(NOW.getTime() - 30 * 86_400_000).toISOString() };
     expect(goalStatus(g, squat, [workout(2, [set(825, 3)])], [], "kg", NOW).achievedAt).toBeUndefined();
+  });
+});
+
+describe("profile basics", () => {
+  it("year of birth: says what's actually wrong", () => {
+    expect(checkBirthYear(1998, 2026)).toBeNull();
+    expect(checkBirthYear(null, 2026)).toBeNull();
+    expect(checkBirthYear(2013, 2026)).toBeNull(); // turns 13 this year
+    expect(checkBirthYear(2014, 2026)).toMatch(/at least 13/);
+    expect(checkBirthYear(1700, 2026)).toMatch(/more than 100 years ago/);
+    expect(checkBirthYear(1900, 2026)).not.toMatch(/at least 13/);
+    expect(checkBirthYear(2030, 2026)).toMatch(/hasn't happened/);
+    expect(checkBirthYear(98, 2026)).toMatch(/4-digit/);
+    expect(checkBirthYear(Number.NaN, 2026)).toMatch(/4-digit/);
+  });
+
+  it("reports every wrong field at once, and marks both for an impossible pair", () => {
+    const all = checkAboutYou({ birthYear: 1900, heightCm: 2580, weightKg: 57 }, "kg", 2026);
+    expect(all.fields).toEqual(["birthYear", "height"]);
+    expect(all.messages).toHaveLength(2);
+    expect(checkAboutYou({ birthYear: 1998, heightCm: 180, weightKg: 80 }, "kg", 2026)).toEqual({ messages: [], fields: [] });
+    expect(checkAboutYou({ birthYear: null, heightCm: 100, weightKg: 200 }, "kg", 2026).fields).toEqual(["height", "weight"]);
+    expect(checkAboutYou({ birthYear: null, heightCm: Number.NaN, weightKg: null }, "kg", 2026).fields).toEqual(["height"]);
   });
 });

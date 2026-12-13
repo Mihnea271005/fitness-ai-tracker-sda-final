@@ -31,6 +31,10 @@ export const MUSCLES: Muscle[] = ["chest", "back", "shoulders", "biceps", "trice
 export const EQUIPMENT: Equipment[] = ["barbell", "dumbbell", "machine", "cable", "kettlebell", "bodyweight", "band", "cardio machine", "none"];
 export const KINDS: ExerciseKind[] = ["strength", "bodyweight", "cardio", "timed"];
 
+/** Movement types the AI coach plans with (h_ = horizontal, v_ = vertical). Same list as the DB check in 0008. */
+export const MOVEMENTS = ["squat", "hinge", "lunge", "h_push", "v_push", "h_pull", "v_pull", "biceps", "triceps", "delts", "calves", "glutes", "core", "conditioning", "cardio"] as const;
+export type Movement = (typeof MOVEMENTS)[number];
+
 export interface Exercise {
   id: string;
   /** null = built-in exercise; otherwise the id of the user who created it */
@@ -44,6 +48,8 @@ export interface Exercise {
   /** smallest load jump used by suggestions, in kg */
   weightIncrementKg: number;
   archived: boolean;
+  /** custom exercises only: the movement the AI treats it as (built-ins are known by slug); null = not set */
+  movement?: Movement | null;
 }
 
 export type SetType = "warmup" | "working" | "drop" | "failure";

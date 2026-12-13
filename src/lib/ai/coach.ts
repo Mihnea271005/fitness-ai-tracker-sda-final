@@ -4,7 +4,8 @@
 import type { CoachProfile } from "./estimator";
 import type { TrainingSettings } from "./generator";
 import type { GoalStatus } from "./goals";
-import type { BodyMeasurement, EquipmentAccess, Profile } from "../types";
+import type { Anchor } from "./catalog";
+import type { BodyMeasurement, EquipmentAccess, Exercise, Profile } from "../types";
 
 /** Locations in the order they're offered: the best-equipped first. */
 export function locationsOf(p: Profile): EquipmentAccess[] {
@@ -13,13 +14,22 @@ export function locationsOf(p: Profile): EquipmentAccess[] {
   return chosen.length ? chosen : ["gym"];
 }
 
-export function coachProfile(p: Profile, measurements: BodyMeasurement[], now = new Date()): CoachProfile {
+/** Built-in exercise for each lift the strength ratios are measured against. */
+const ANCHOR_SLUGS: Record<Anchor, string> = { squat: "squat", bench: "bench-press", deadlift: "deadlift" };
+
+export function coachProfile(p: Profile, measurements: BodyMeasurement[], now = new Date(), exercises: Iterable<Exercise> = []): CoachProfile {
   const latestWeight = measurements.find((m) => m.weightKg !== undefined)?.weightKg;
+  const anchorLifts: Partial<Record<Anchor, Exercise>> = {};
+  for (const ex of exercises) {
+    if (ex.ownerId !== null) continue;
+    for (const lift of Object.keys(ANCHOR_SLUGS) as Anchor[]) if (ex.slug === ANCHOR_SLUGS[lift]) anchorLifts[lift] = ex;
+  }
   return {
     sex: p.sex,
     age: p.birthYear ? now.getUTCFullYear() - p.birthYear : undefined,
     bodyweightKg: latestWeight,
     experience: p.experience ?? "under_1",
+    anchorLifts,
   };
 }
 

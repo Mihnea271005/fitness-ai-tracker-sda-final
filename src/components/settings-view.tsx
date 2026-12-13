@@ -21,6 +21,7 @@ export function SettingsView({ profile }: { profile: Profile }) {
   const [goal, setGoal] = useState(profile.weeklyGoal);
   const [restTimer, setRestTimer] = useBooleanPref(REST_TIMER_PREF, true); // per device
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const { discard } = useActiveWorkout();
   /** Forget this person's unfinished workout on this device (memory first, so it isn't saved back). */
@@ -74,6 +75,7 @@ export function SettingsView({ profile }: { profile: Profile }) {
           chevron={false}
           onClick={() => {
             setDraftName(name);
+            setNameError(null);
             setEditingName(true);
           }}
         />
@@ -285,7 +287,8 @@ export function SettingsView({ profile }: { profile: Profile }) {
             onClick={() => {
               const prev = name;
               const next = draftName.trim().slice(0, 60);
-              if (!next) return setError("Your name can't be empty.");
+              // Shown in the sheet: the page's own error banner is hidden behind it.
+              if (!next) return setNameError("Your name can't be empty.");
               setName(next);
               setEditingName(false);
               save({ displayName: next }, () => setName(prev));
@@ -295,7 +298,17 @@ export function SettingsView({ profile }: { profile: Profile }) {
           </Button>
         }
       >
-        <TextField label="Name" value={draftName} onChange={(e) => setDraftName(e.target.value)} maxLength={60} autoComplete="name" />
+        <TextField
+          label="Name"
+          value={draftName}
+          onChange={(e) => {
+            setDraftName(e.target.value);
+            setNameError(null);
+          }}
+          maxLength={60}
+          autoComplete="name"
+          error={nameError}
+        />
       </Sheet>
 
       <Sheet

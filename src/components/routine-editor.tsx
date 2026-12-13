@@ -46,6 +46,7 @@ export function RoutineEditor({ routine, exercises }: { routine?: Routine; exerc
   const [items, setItems] = useState<RoutineExercise[]>(routine?.exercises ?? []);
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nameBad, setNameBad] = useState(false);
   const [saving, start] = useTransition();
 
   const update = (i: number, patch: Partial<RoutineExercise>) => setItems((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -62,7 +63,10 @@ export function RoutineEditor({ routine, exercises }: { routine?: Routine; exerc
     setError(null);
     start(async () => {
       const res = await saveRoutine({ id: routine?.id, name, exercises: items });
-      if (res.error) return setError(res.error);
+      if (res.error) {
+        setNameBad(!!res.fields?.includes("name"));
+        return setError(res.error);
+      }
       router.push("/workout");
     });
   }
@@ -74,7 +78,17 @@ export function RoutineEditor({ routine, exercises }: { routine?: Routine; exerc
           {error}
         </p>
       )}
-      <TextField label="Routine name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Push Day" maxLength={60} />
+      <TextField
+        label="Routine name"
+        value={name}
+        onChange={(e) => {
+          setName(e.target.value);
+          setNameBad(false);
+        }}
+        placeholder="e.g. Push Day"
+        maxLength={60}
+        error={nameBad}
+      />
 
       <div className="flex flex-col gap-3">
         {items.map((item, i) => {

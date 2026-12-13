@@ -9,6 +9,8 @@ import { checkBody } from "@/lib/limits";
 
 export interface MeasurementState {
   error?: string;
+  /** form fields to mark as wrong */
+  fields?: string[];
   saved?: number; // bumps on success so the client can close the sheet
 }
 
@@ -34,26 +36,26 @@ export async function saveMeasurement(_prev: MeasurementState, form: FormData): 
   const day = String(form.get("date") ?? "");
   // Round-trip check: Date.parse accepts "2026-02-30", Postgres doesn't.
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day)) || new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day)
-    return { error: "Choose a valid date." };
+    return { error: "Choose a valid date.", fields: ["date"] };
   // Compare with the user's own calendar day, not the server's clock.
   const today = localYmd(new Date(), await getTimeZone());
-  if (day > today) return { error: "The date can't be in the future." };
+  if (day > today) return { error: "The date can't be in the future.", fields: ["date"] };
   const thisYear = Number(today.slice(0, 4));
   const earliest = Math.max(thisYear - 100, user.birthYear ?? 0);
-  if (Number(day.slice(0, 4)) < earliest) return { error: user.birthYear ? "That date is before you were born. Check the year." : "That date is too far in the past. Check the year." };
+  if (Number(day.slice(0, 4)) < earliest) return { error: user.birthYear ? "That date is before you were born. Check the year." : "That date is too far in the past. Check the year.", fields: ["date"] };
 
   const row: Record<string, number | string | null> = { measured_on: day, notes: String(form.get("notes") ?? "").trim().slice(0, 500) || null };
 
   const w = num(form, "weight");
-  if (w === "invalid") return { error: "Weight must be a number." };
+  if (w === "invalid") return { error: "Weight must be a number.", fields: ["weight"] };
   row.weight_kg = w === null ? null : fromDisplayWeight(w, user.unit);
   const bodyProblem = checkBody(row.weight_kg as number | null, user.heightCm, user.unit);
-  if (bodyProblem) return { error: bodyProblem };
+  if (bodyProblem) return { error: bodyProblem, fields: ["weight"] };
 
   for (const [col, key, min, max] of FIELDS) {
     const v = num(form, key);
-    if (v === "invalid") return { error: "Measurements must be numbers." };
-    if (v !== null && (v < min || v > max)) return { error: `Check the ${key === "bodyFat" ? "body fat" : key} value (${min}–${max}).` };
+    if (v === "invalid") return { error: "Measurements must be numbers.", fields: [key] };
+    if (v !== null && (v < min || v > max)) return { error: `Check the ${key === "bodyFat" ? "body fat" : key} value (${min}–${max}).`, fields: [key] };
     row[col] = v;
   }
   if (FIELDS.every(([col]) => row[col] === null) && row.weight_kg === null) return { error: "Enter at least one value." };

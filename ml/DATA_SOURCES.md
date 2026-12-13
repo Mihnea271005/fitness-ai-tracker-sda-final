@@ -1,7 +1,7 @@
 # Training data sources
 
 Openly licensed data the AI coach could learn from, beyond the OpenPowerlifting model it ships today.
-Researched in November 2026. Nothing below is used by the app yet.
+Researched in November 2026. The step sections below say which sources the app now uses and how.
 
 Downloads are kept in `ml/data/sources/` (git-ignored, re-download from the links if it's missing).
 Every CC BY 4.0 source that ends up in a shipped model must be credited in the README.
@@ -15,7 +15,7 @@ available only on request. Several smaller datasets are usable, and each one imp
 
 | Rank | Source | Licence | Size | Improves | Local folder |
 |---|---|---|---|---|---|
-| 1 | [free-exercise-db](https://github.com/yuhonas/free-exercise-db) | Public domain | 876 exercises | Movement-type labels for the built-in exercises, matching messy exercise names. Don't use its images. | `free-exercise-db/` |
+| 1 | [free-exercise-db](https://github.com/yuhonas/free-exercise-db) | Public domain | 876 exercises | Movement-type labels for matching custom exercise names (used since step 3). Don't use its images. | `free-exercise-db/` |
 | 2 | [Hardy Strength Progression Report 2026](https://hardy.app/strength-report) | CC BY 4.0 | 10,407 lifters, 5.8M sets (aggregate tables only) | Strength ratios between lifts, progression over time. No bodyweight, age or sex. | `hardy-2026/` |
 | 2 | [Aalborg University strength tests](https://doi.org/10.5281/zenodo.3253731) | CC BY 4.0 | 28 people, 15 exercises | Measured ratios between exercises. Also the ground truth for testing the guesses for other exercises. | `aalborg-strength/` |
 | 3 | [Wiedenmann et al., RIR in younger and older adults](https://doi.org/10.5281/zenodo.18506148) | CC BY 4.0 | 26 people, 6 weekly sessions | Checks how reps and "how it felt" (reps in reserve) turn into an estimated max | `wiedenmann-rir/` |
@@ -133,3 +133,40 @@ What the check added:
   three predictions against each other later.
 - Pre-existing gap, not caused by the ratios: for a new, light user the first barbell row or overhead press can be below an
   empty 20 kg bar, and a leg press below the empty sled. That needs a minimum load per equipment type.
+
+## Step 3: movement types for custom exercises (2026-12-09)
+
+Script: `ml/movement_labels.py` (writes `src/lib/ai/data/movement-names.json`).
+Code: `src/lib/ai/movement.ts` (name → movement suggestion), `customEntry` in `src/lib/ai/catalog.ts` (what the AI knows
+about a custom exercise). Checks: `src/lib/ai/movement.test.ts`, the custom-exercise case in `exercise-ratio-eval.test.ts`,
+and the custom-exercise generator tests in `ai.test.ts`. Database: migration `0008_exercise_movement.sql`.
+
+**Labels.** free-exercise-db's 876 exercises were labelled with the coach's 15 movement types from the dataset's own fields
+(category, first primary muscle, push/pull) plus name rules where a muscle alone is ambiguous (a lat exercise can be a row or a
+pulldown; a shoulder exercise can be a press or a raise). 713 are labelled. Stretches and exercises outside the coach's movements
+(neck, grip, shrugs, adductors) are left out on purpose, so they suggest nothing instead of something wrong. Kettlebell swings
+are filed under glutes to match the catalog.
+
+**Matching.** Word overlap between the typed name and the labelled names, weighted by how rare each word is. Matches that share
+the name's head word (usually its last: press, row, curl) count 1.5×. The five best matches vote. Words the data never uses
+(a brand or a coach's name, like "Pendlay") are ignored, and a weak best match gives no suggestion.
+
+| Check (dataset only, built-ins left out of the index) | Result |
+|---|---|
+| The app's 44 built-in names | 39 right, 2 no suggestion, 3 wrong (Pike Push-up, Dead Hang, Wall Sit: not in the dataset) |
+| 27 common custom names (hack squat, face pull, Zottman curl, ...) | 27 right |
+
+A naive Bayes classifier over the same words was tried and was clearly worse (25 of 44 right): it favoured movements with few
+labelled names and was too unsure to answer most names. The matching rules were tuned while looking at these same checks, so
+expect somewhat lower accuracy on new names. That is acceptable for a suggestion the user sees and can change.
+
+**First guess.** A custom exercise borrows the most cautious built-in with the same movement and the same equipment level,
+then goes 20% lighter (`CUSTOM_CAUTION`). Without a same-level match, a gym exercise may borrow a dumbbell ratio (per dumbbell,
+so light); a dumbbell exercise never borrows a barbell ratio, and band or no-equipment loads get no kg guess. Unknown cardio
+machines get no pace guess.
+Treating the Aalborg bench, lateral raise, lat pulldown and triceps extension as custom exercises (movement and equipment only),
+the first set at 8 or 12 reps is doable for 96–100% of the 28 people, at about half their max. That is lighter than the
+built-in guess on purpose: after one logged session, the person's own history takes over.
+
+**Generator.** Custom exercises with a movement can fill a slot. An unlogged one ranks just below the built-ins (−1); a logged
+one gets the usual "familiar" bonus and wins. Custom goal exercises are now scheduled too.

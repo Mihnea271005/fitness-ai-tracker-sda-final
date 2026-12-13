@@ -2,7 +2,7 @@
 // movement slot with an exercise that suits their equipment, focus and history, and
 // sets sets / reps / loads from the estimator.
 
-import { CATALOG, FOCUS_PATTERNS, equipmentAllows, type EquipmentLevel, type Experience, type Pattern } from "./catalog";
+import { FOCUS_PATTERNS, ISOLATION, catalogEntry, equipmentAllows, type EquipmentLevel, type Experience, type Pattern } from "./catalog";
 import { estimateExercise, type CoachProfile, type Estimate } from "./estimator";
 import { suggestStart, targetFor, type Goal, type Suggestion, type Target } from "./prescribe";
 import type { Exercise, Unit, Workout } from "../types";
@@ -78,8 +78,6 @@ const FALLBACK: Partial<Record<Pattern, Pattern[]>> = {
   triceps: ["h_push"],
 };
 
-const ISOLATION: Pattern[] = ["biceps", "triceps", "delts", "calves", "core"];
-
 function exercisesPerSession(minutes: number, experience: Experience) {
   const n = minutes <= 30 ? 3 : minutes <= 45 ? 4 : minutes <= 60 ? 5 : minutes <= 75 ? 6 : 7;
   return Math.max(3, experience === "new" ? n - 1 : n);
@@ -154,29 +152,32 @@ export function generateWorkout(
   const lastSameDayIds = new Set(lastSameDay?.exercises.map((e) => e.exerciseId) ?? []);
   const focusPatterns = new Set(settings.focus.flatMap((f) => FOCUS_PATTERNS[f] ?? []));
   const avoid = new Set(settings.avoid);
-  // Goal exercises the AI can schedule here: built-in (it knows their pattern), doable with
+  // What the AI knows about each exercise: built-ins by slug, custom ones by their movement.
+  const entries = new Map(exercises.map((e) => [e.id, catalogEntry(e)]));
+  // Goal exercises the AI can schedule here: ones it knows the movement of, doable with
   // this location's equipment, and not on the avoid list.
   const goalIds = new Set(
     (settings.goalExerciseIds ?? []).filter((id) => {
       const e = exercises.find((x) => x.id === id);
-      const c = e?.slug ? CATALOG[e.slug] : undefined;
+      const c = entries.get(id);
       return e && c && !e.archived && !avoid.has(id) && equipmentAllows(settings.equipment, c.needs);
     }),
   );
-  const goalPatterns = [...new Set([...goalIds].map((id) => CATALOG[exercises.find((x) => x.id === id)!.slug!].pattern))];
+  const goalPatterns = [...new Set([...goalIds].map((id) => entries.get(id)!.pattern))];
 
   const pick = (pattern: Pattern, slotIndex: number): Exercise | undefined => {
     const candidates = exercises.filter((e) => {
-      const c = e.slug ? CATALOG[e.slug] : undefined;
+      const c = entries.get(e.id);
       return c && !e.archived && c.pattern === pattern && equipmentAllows(settings.equipment, c.needs) && !avoid.has(e.id) && !used.has(e.id);
     });
     let best: Exercise | undefined;
     let bestScore = -Infinity;
     for (const e of candidates) {
-      const c = CATALOG[e.slug!];
+      const c = entries.get(e.id)!;
       let score = 0;
       if (goalIds.has(e.id)) score += 10; // you're working towards it: always pick it when it fits
       if (done.has(e.id)) score += 3; // familiar: the AI has real data for it
+      else if (e.ownerId) score -= 1; // an unlogged custom exercise: its guess is rougher than a built-in's
       if (slotIndex < 2 && c.compound) score += 2; // main lifts first
       if (c.needs === settings.equipment) score += 1.5; // use the equipment you have (barbell at the gym, dumbbells at home)
       if (slotIndex >= 2 && lastSameDayIds.has(e.id)) score -= 2.5; // rotate accessories between sessions
@@ -195,7 +196,7 @@ export function generateWorkout(
     const chosen = pick(pattern, i) ?? (FALLBACK[pattern] ?? []).map((p) => pick(p, i)).find(Boolean);
     if (!chosen) return;
     used.add(chosen.id);
-    const c = CATALOG[chosen.slug!];
+    const c = entries.get(chosen.id)!;
     const target = targetFor(settings.goal, chosen, c.compound, profile.experience, settings.sessionMinutes);
     const estimate = estimateExercise(chosen, workouts, profile);
     // Continuity: if you've been doing a rep count close to the goal's (±2), keep it.

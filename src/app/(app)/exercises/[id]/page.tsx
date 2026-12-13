@@ -11,7 +11,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getExerciseMap, getTimeZone, getWorkouts } from "@/lib/data";
 import { exerciseMeta, formatDate, formatDuration, formatSet, formatWeight } from "@/lib/format";
 import { exerciseHistory } from "@/lib/stats";
-import { CATALOG } from "@/lib/ai/catalog";
+import { catalogEntry } from "@/lib/ai/catalog";
 import { coachProfile, trainingSettings } from "@/lib/ai/coach";
 import { estimateExercise } from "@/lib/ai/estimator";
 import { suggestStart, targetFor } from "@/lib/ai/prescribe";
@@ -43,10 +43,10 @@ async function Detail({ id }: { id: string }) {
 
   const history = exerciseHistory(workouts, ex);
   const best = history.length ? history.reduce((a, b) => ((ex.kind === "cardio" ? b.value < a.value && b.value > 0 : b.value > a.value) ? b : a)) : null;
-  const coach = coachProfile(profile, measurements);
+  const coach = coachProfile(profile, measurements, undefined, exercises.values());
   const settings = trainingSettings(profile);
   const estimate = estimateExercise(ex, workouts, coach);
-  const suggestion = suggestStart(ex, estimate, targetFor(settings.goal, ex, CATALOG[ex.slug ?? ""]?.compound ?? true, coach.experience, settings.sessionMinutes), unit);
+  const suggestion = suggestStart(ex, estimate, targetFor(settings.goal, ex, catalogEntry(ex)?.compound ?? true, coach.experience, settings.sessionMinutes), unit);
   const bestLabel = ex.kind === "strength" ? "Best est. 1RM" : ex.kind === "bodyweight" ? "Most reps" : ex.kind === "timed" ? "Longest hold" : "Fastest pace";
   const bestValue = !best
     ? "–"

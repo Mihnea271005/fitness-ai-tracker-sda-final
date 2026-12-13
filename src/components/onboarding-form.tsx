@@ -6,7 +6,7 @@ import { Check } from "lucide-react";
 import { Button, TextField, cn } from "./ui/primitives";
 import { saveTrainingProfile, type OnboardingState } from "@/app/(app)/onboarding/actions";
 import { fromDisplayWeight } from "@/lib/format";
-import { checkBody } from "@/lib/limits";
+import { checkAboutYou, type AboutYouField } from "@/lib/limits";
 import type { EquipmentAccess, Exercise, Experience, FocusArea, Goal, PlanMode, Profile, Sex } from "@/lib/types";
 
 /* ------------------------------------------------------------------ choice controls */
@@ -156,6 +156,7 @@ export function OnboardingForm({ profile, exercises, bodyweight, editing }: { pr
   const [state, action] = useActionState<OnboardingState, FormData>(saveTrainingProfile, {});
   const [step, setStep] = useState(0);
   const [stepError, setStepError] = useState<string | null>(null);
+  const [badFields, setBadFields] = useState<AboutYouField[]>([]);
   const formRef = useRef<HTMLFormElement>(null);
   const [sex, setSex] = useState<Sex>(profile.sex);
   const [experience, setExperience] = useState<Experience | undefined>(profile.experience);
@@ -172,24 +173,38 @@ export function OnboardingForm({ profile, exercises, bodyweight, editing }: { pr
   const steps = ["About you", "Your training", "Your plan"];
 
   /** Same checks as the server, but while the fields are still on screen. */
-  function aboutYouProblem(): string | null {
+  function aboutYouProblems() {
     const form = formRef.current;
-    if (!form) return null;
-    const val = (name: string) => String(new FormData(form).get(name) ?? "").trim().replace(",", ".");
-    const nums = (name: string) => (val(name) === "" ? null : Number(val(name)));
-    const year = nums("birthYear");
-    const thisYear = new Date().getFullYear();
-    if (year !== null && (!Number.isInteger(year) || year < thisYear - 100 || year > thisYear - 13)) return "Check your year of birth (you need to be at least 13).";
-    const height = nums("height");
-    const weight = nums("weight");
-    if ((height !== null && Number.isNaN(height)) || (weight !== null && Number.isNaN(weight))) return "Height and weight must be numbers.";
-    return checkBody(weight === null ? null : fromDisplayWeight(weight, profile.unit), height, profile.unit);
+    if (!form) return { messages: [], fields: [] };
+    const data = new FormData(form);
+    const num = (name: string) => {
+      const s = String(data.get(name) ?? "").trim().replace(",", ".");
+      return s === "" ? null : Number(s);
+    };
+    const weight = num("weight");
+    return checkAboutYou({ birthYear: num("birthYear"), heightCm: num("height"), weightKg: weight === null ? null : fromDisplayWeight(weight, profile.unit) }, profile.unit, new Date().getFullYear());
   }
   function next() {
-    const problem = step === 0 ? aboutYouProblem() : null;
-    setStepError(problem);
-    if (!problem) setStep((s) => s + 1);
+    const problems = step === 0 ? aboutYouProblems() : { messages: [], fields: [] };
+    setStepError(problems.messages.length ? problems.messages.join(" ") : null);
+    setBadFields(problems.fields);
+    if (!problems.messages.length) setStep((s) => s + 1);
   }
+  // The server's verdict replaces the form's own after each submit (useActionState gives a new object).
+  const [seenState, setSeenState] = useState(state);
+  if (state !== seenState) {
+    setSeenState(state);
+    setBadFields(state.fields ?? []);
+    if (state.fields?.length) {
+      setStepError(null);
+      setStep(0); // the wrong fields are on the first step: go back so they're visible
+    }
+  }
+  /** Editing a marked field takes its red outline away until the next check. */
+  const fieldError = (field: AboutYouField) => ({
+    error: badFields.includes(field),
+    onChange: () => badFields.includes(field) && setBadFields((f) => f.filter((x) => x !== field)),
+  });
 
   return (
     <form ref={formRef} action={action} className="flex flex-col gap-6" noValidate>
@@ -225,9 +240,9 @@ export function OnboardingForm({ profile, exercises, bodyweight, editing }: { pr
           ]}
         />
         <div className="grid grid-cols-3 gap-3">
-          <TextField label="Year of birth" name="birthYear" inputMode="numeric" placeholder="e.g. 1998" defaultValue={profile.birthYear} maxLength={4} />
-          <TextField label="Height (cm)" name="height" inputMode="numeric" placeholder="–" defaultValue={profile.heightCm} />
-          <TextField label={`Weight (${profile.unit})`} name="weight" inputMode="decimal" placeholder="–" defaultValue={bodyweight} />
+          <TextField label="Year of birth" name="birthYear" inputMode="numeric" placeholder="e.g. 1998" defaultValue={profile.birthYear} maxLength={4} {...fieldError("birthYear")} />
+          <TextField label="Height (cm)" name="height" inputMode="numeric" placeholder="–" defaultValue={profile.heightCm} {...fieldError("height")} />
+          <TextField label={`Weight (${profile.unit})`} name="weight" inputMode="decimal" placeholder="–" defaultValue={bodyweight} {...fieldError("weight")} />
         </div>
       </Step>
 

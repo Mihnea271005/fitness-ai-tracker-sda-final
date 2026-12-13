@@ -11,7 +11,7 @@ import { PageHeader, Sheet } from "../ui/interactive";
 import { useActiveWorkout, useElapsed, type DraftExercise, type DraftSet, type StartExercise } from "./workout-context";
 import { saveWorkout } from "@/app/(app)/workout/actions";
 import { KIND_LABEL, formatDuration, formatSet, fromDisplayWeight, toDisplayWeight } from "@/lib/format";
-import { CATALOG } from "@/lib/ai/catalog";
+import { catalogEntry } from "@/lib/ai/catalog";
 import { estimateExercise, type CoachProfile } from "@/lib/ai/estimator";
 import type { TrainingSettings } from "@/lib/ai/generator";
 import { adjustNext, suggestStart, targetFor, type Suggestion, type Target } from "@/lib/ai/prescribe";
@@ -291,7 +291,7 @@ function ExerciseCard({ entry, exercise, history, unit, coach }: { entry: DraftE
   const last = useMemo(() => lastSessionSets(history, exercise.id), [history, exercise.id]);
   const pastSets = useMemo(() => allWorkingSets(history, exercise.id), [history, exercise.id]);
   const target: Target = useMemo(() => {
-    const t = targetFor(coach.settings.goal, exercise, CATALOG[exercise.slug ?? ""]?.compound ?? true, coach.profile.experience, coach.settings.sessionMinutes);
+    const t = targetFor(coach.settings.goal, exercise, catalogEntry(exercise)?.compound ?? true, coach.profile.experience, coach.settings.sessionMinutes);
     return { ...t, reps: entry.targetReps ?? t.reps, seconds: entry.targetSeconds ?? t.seconds, minutes: entry.targetMinutes ?? t.minutes };
   }, [coach, exercise, entry.targetReps, entry.targetSeconds, entry.targetMinutes]);
   const suggestion = useMemo(
@@ -625,16 +625,30 @@ export function WorkoutLogger({
             <Button variant="gray" className="flex-1" onClick={() => setFinishing(false)} disabled={saving}>
               Keep going
             </Button>
-            <Button className="flex-1" onClick={finish} disabled={saving || done === 0} aria-busy={saving}>
-              {saving ? "Saving…" : "Save workout"}
-            </Button>
+            {done === 0 ? (
+              // Nothing to save (e.g. started by accident): offer the way out here instead of a dead end.
+              <Button
+                variant="destructive"
+                className="flex-1"
+                onClick={() => {
+                  discard();
+                  setFinishing(false);
+                }}
+              >
+                Discard workout
+              </Button>
+            ) : (
+              <Button className="flex-1" onClick={finish} disabled={saving} aria-busy={saving}>
+                {saving ? "Saving…" : "Save workout"}
+              </Button>
+            )}
           </div>
         }
       >
         <p className="text-body">
           {done} {done === 1 ? "set" : "sets"} completed in {formatDuration(elapsed)}.
         </p>
-        {done === 0 && <p className="mt-2 text-subhead text-label-2">Tap ✓ on at least one set to save this workout.</p>}
+        {done === 0 && <p className="mt-2 text-subhead text-label-2">There&apos;s nothing to save yet. Tap ✓ on a set to log it, or discard this workout.</p>}
         {done > 0 && done < allSets.length && <p className="mt-2 text-subhead text-label-2">Sets you didn&apos;t tick won&apos;t be saved.</p>}
         {error && (
           <p role="alert" className="mt-3 rounded-xl bg-red/15 px-3 py-2 text-subhead text-red-text">

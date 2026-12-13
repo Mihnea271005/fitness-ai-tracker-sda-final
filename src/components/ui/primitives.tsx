@@ -155,17 +155,32 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
   );
 }
 
-export function TextField({ label, className, id, ...props }: ComponentProps<"input"> & { label: string }) {
+/**
+ * `error`: outlines the field in red and shows the message under it. Pass `true` to mark the
+ * field without a message of its own (when one message covers several fields).
+ */
+export function TextField({ label, className, id, error, ...props }: ComponentProps<"input"> & { label: string; error?: string | boolean | null }) {
   const inputId = id ?? `f-${label.toLowerCase().replace(/\W+/g, "-")}`;
+  const message = typeof error === "string" && error ? error : null;
   return (
     <label htmlFor={inputId} className={cn("block", className)}>
-      <span className="mb-1.5 block px-1 text-subhead font-medium text-label-2">{label}</span>
+      <span className={cn("mb-1.5 block px-1 text-subhead font-medium", error ? "text-red-text" : "text-label-2")}>{label}</span>
       <input
         id={inputId}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={message ? `${inputId}-error` : undefined}
         // In a sheet (<dialog>, elevated white) a surface-white field would be invisible: use a fill there.
-        className="min-h-11 w-full rounded-xl bg-surface px-4 py-3 text-body text-label placeholder:text-label-3 outline-none ring-accent focus-visible:ring-2 [dialog_&]:bg-fill-3"
+        className={cn(
+          "min-h-11 w-full rounded-xl bg-surface px-4 py-3 text-body text-label placeholder:text-label-3 outline-none focus-visible:ring-2 [dialog_&]:bg-fill-3",
+          error ? "ring-2 ring-red" : "ring-accent",
+        )}
         {...props}
       />
+      {message && (
+        <span id={`${inputId}-error`} className="mt-1.5 block px-1 text-footnote text-red-text">
+          {message}
+        </span>
+      )}
     </label>
   );
 }

@@ -103,6 +103,8 @@ export function suggestStart(ex: Exercise, est: Estimate | null, target: Target,
         reason = `You did ${formatWeight(last.weightKg, unit)} × ${last.reps} ${n === 1 ? "on your set" : `on all ${n} sets`} last time, so try ${formatWeight(load(kg), unit)} × ${reps}.`;
       } else if (floorKg && load(kg) <= floorKg) {
         reason = `You did ${formatWeight(floorKg, unit)} × ${last!.reps} last time, so stay at ${formatWeight(floorKg, unit)} and aim for ${reps} on every set.`;
+      } else if (est.source === "profile" && est.basedOn) {
+        reason = `Worked out from your ${est.basedOn}: about ${formatWeight(est.value, unit)} max, so ${formatWeight(load(kg), unit)} × ${reps} should feel comfortable.`;
       } else if (est.source === "profile") {
         reason = `Starting estimate for your profile: about ${formatWeight(est.value, unit)} max, so ${formatWeight(load(kg), unit)} × ${reps} should feel comfortable.`;
       } else if (last?.weightKg && last.reps && Math.abs(last.reps - reps) >= 2) {

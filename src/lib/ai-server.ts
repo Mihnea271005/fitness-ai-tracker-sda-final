@@ -12,7 +12,7 @@ import { localYmd } from "./format";
 export const getCoach = cache(async () => {
   const [profile, exercises, workouts, measurements, goals, tz] = await Promise.all([getCurrentUser(), getExercises(), getWorkouts(), getMeasurements(), getGoals(), getTimeZone()]);
   const now = new Date();
-  const coach = coachProfile(profile, measurements, now);
+  const coach = coachProfile(profile, measurements, now, exercises);
   const exerciseMap = new Map(exercises.map((e) => [e.id, e]));
   const goalList = goalStatuses(goals, exerciseMap, workouts, measurements, profile.unit, now);
   const settings = trainingSettings(profile, undefined, goalList);

@@ -10,6 +10,8 @@ const REAUTH_PASSWORD = "For your security, changing your password needs a recen
 export interface AuthState {
   error?: string;
   message?: string;
+  /** form fields to mark as wrong */
+  fields?: string[];
   /** echo back what the user typed so the form keeps it after an error */
   values?: { name?: string; email?: string };
 }
@@ -94,11 +96,12 @@ function friendly(message: string): string {
 export async function signIn(_prev: AuthState, form: FormData): Promise<AuthState> {
   const email = str(form, "email");
   const password = typeof form.get("password") === "string" ? (form.get("password") as string) : "";
-  if (!EMAIL_RE.test(email) || !password) return { error: "Enter your email and password.", values: { email } };
+  if (!EMAIL_RE.test(email) || !password) return { error: "Enter your email and password.", fields: [...(EMAIL_RE.test(email) ? [] : ["email"]), ...(password ? [] : ["password"])], values: { email } };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) return { error: friendly(error.message), values: { email } };
+  // Wrong email or password: Supabase doesn't say which (on purpose), so mark both.
+  if (error) return { error: friendly(error.message), fields: /invalid login credentials/i.test(error.message) ? ["email", "password"] : undefined, values: { email } };
   redirect(safeNext(form.get("next")));
 }
 
@@ -110,9 +113,9 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
   const email = str(form, "email");
   const password = typeof form.get("password") === "string" ? (form.get("password") as string) : "";
   const values = { name, email };
-  if (!name) return { error: "Enter your name.", values };
-  if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address.", values };
-  if (password.length < 8) return { error: "Your password needs at least 8 characters.", values };
+  if (!name) return { error: "Enter your name.", fields: ["name"], values };
+  if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address.", fields: ["email"], values };
+  if (password.length < 8) return { error: "Your password needs at least 8 characters.", fields: ["password"], values };
 
   const supabase = await createClient();
   const origin = await siteOrigin();
@@ -150,7 +153,7 @@ export async function signInWithGoogle(form: FormData) {
 
 export async function requestPasswordReset(_prev: AuthState, form: FormData): Promise<AuthState> {
   const email = str(form, "email");
-  if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address.", values: { email } };
+  if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address.", fields: ["email"], values: { email } };
   const origin = await siteOrigin();
   if (!origin) return { error: ORIGIN_HINT, values: { email } };
   // The reset link must lead back to this address, which can't be a raw IP (see isIpOrigin).
@@ -167,8 +170,8 @@ export async function requestPasswordReset(_prev: AuthState, form: FormData): Pr
 export async function updatePassword(_prev: AuthState, form: FormData): Promise<AuthState> {
   const password = typeof form.get("password") === "string" ? (form.get("password") as string) : "";
   const confirm = typeof form.get("confirm") === "string" ? (form.get("confirm") as string) : "";
-  if (password.length < 8) return { error: "Your password needs at least 8 characters." };
-  if (password !== confirm) return { error: "The two passwords don't match." };
+  if (password.length < 8) return { error: "Your password needs at least 8 characters.", fields: ["password"] };
+  if (password !== confirm) return { error: "The two passwords don't match.", fields: ["confirm"] };
   // Someone holding an unlocked phone shouldn't be able to lock the owner out. A reset link
   // counts as a fresh sign-in, so the normal "forgot password" flow still works.
   if (!(await signedInRecently())) return { error: REAUTH_PASSWORD };

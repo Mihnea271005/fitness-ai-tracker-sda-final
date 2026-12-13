@@ -53,7 +53,7 @@ async function Detail({ id, justSaved }: { id: string; justSaved: boolean }) {
   if (!w) notFound();
 
   // How this workout moved the AI's estimates (before = everything older than it).
-  const coach = coachProfile(profile, measurements, new Date(w.startedAt));
+  const coach = coachProfile(profile, measurements, new Date(w.startedAt), exercises.values());
   const idx = all.findIndex((x) => x.id === w.id);
   const updates = w.exercises.flatMap((we) => {
     const ex = exercises.get(we.exerciseId);

@@ -3,7 +3,8 @@
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Target } from "lucide-react";
-import { Button, TextField } from "./ui/primitives";
+import { Button, TextField, cn } from "./ui/primitives";
+import { useFieldErrors } from "./ui/use-field-errors";
 import { SegmentedControl, Sheet } from "./ui/interactive";
 import { saveGoal, type GoalFormState } from "@/app/(app)/goals/actions";
 import { KIND_LABEL } from "@/lib/format";
@@ -32,6 +33,8 @@ export function GoalForm({ exercises, unit, today }: { exercises: Exercise[]; un
   const [exerciseId, setExerciseId] = useState("");
   const [state, action] = useActionState<GoalFormState, FormData>(saveGoal, {});
   const exercise = exercises.find((e) => e.id === exerciseId);
+  const mark = useFieldErrors(state.fields);
+  const exerciseBad = mark("exerciseId");
   const grouped = useMemo(() => KINDS.map((k) => ({ kind: k, items: exercises.filter((e) => e.kind === k).sort((a, b) => a.name.localeCompare(b.name)) })), [exercises]);
 
   useEffect(() => {
@@ -69,9 +72,16 @@ export function GoalForm({ exercises, unit, today }: { exercises: Exercise[]; un
                 <select
                   name="exerciseId"
                   value={exerciseId}
-                  onChange={(e) => setExerciseId(e.target.value)}
+                  onChange={(e) => {
+                    setExerciseId(e.target.value);
+                    exerciseBad.onInput();
+                  }}
                   required
-                  className="min-h-11 w-full appearance-none rounded-xl bg-fill-3 px-4 py-3 text-body text-label outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  aria-invalid={exerciseBad.error || undefined}
+                  className={cn(
+                    "min-h-11 w-full appearance-none rounded-xl bg-fill-3 px-4 py-3 text-body text-label outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                    exerciseBad.error && "ring-2 ring-red",
+                  )}
                 >
                   <option value="" disabled>
                     Choose…
@@ -92,33 +102,33 @@ export function GoalForm({ exercises, unit, today }: { exercises: Exercise[]; un
 
               {exercise?.kind === "strength" && (
                 <div className="grid grid-cols-2 gap-3">
-                  <TextField label={`Weight (${unit})`} name="weight" inputMode="decimal" required />
-                  <TextField label="Reps" name="reps" inputMode="numeric" defaultValue="1" required />
+                  <TextField label={`Weight (${unit})`} name="weight" inputMode="decimal" required {...mark("weight")} />
+                  <TextField label="Reps" name="reps" inputMode="numeric" defaultValue="1" required {...mark("reps")} />
                 </div>
               )}
-              {exercise?.kind === "bodyweight" && <TextField label="Reps in one set" name="reps" inputMode="numeric" required />}
-              {exercise?.kind === "timed" && <TextField label="Hold time" name="time" placeholder="2:00" required />}
+              {exercise?.kind === "bodyweight" && <TextField label="Reps in one set" name="reps" inputMode="numeric" required {...mark("reps")} />}
+              {exercise?.kind === "timed" && <TextField label="Hold time" name="time" placeholder="2:00" required {...mark("time")} />}
               {exercise?.kind === "cardio" && (
                 <div className="grid grid-cols-2 gap-3">
-                  <TextField label="Distance (km)" name="distance" inputMode="decimal" placeholder="5" required />
-                  <TextField label="Time" name="time" placeholder="25:00" required />
+                  <TextField label="Distance (km)" name="distance" inputMode="decimal" placeholder="5" required {...mark("distance")} />
+                  <TextField label="Time" name="time" placeholder="25:00" required {...mark("time")} />
                 </div>
               )}
               {exercise && (
                 <p className="-mt-2 px-1 text-footnote text-label-2">
                   {HINT[exercise.kind]} A new goal for this exercise replaces the current one.
-                  {!exercise.slug && " Custom exercises are tracked, but the AI can't add them to generated workouts."}
+                  {!exercise.slug && !exercise.movement && " The AI can add a custom exercise to generated workouts once you set its movement (edit the exercise)."}
                 </p>
               )}
             </>
           ) : (
             <>
-              <TextField label={`Target body weight (${unit})`} name="weight" inputMode="decimal" required />
+              <TextField label={`Target body weight (${unit})`} name="weight" inputMode="decimal" required {...mark("weight")} />
               <p className="-mt-2 px-1 text-footnote text-label-2">Progress is measured from your latest logged weight. Losing weight adds a short cardio finisher to your AI workouts.</p>
             </>
           )}
 
-          <TextField label="Deadline (optional)" name="deadline" type="date" min={today} />
+          <TextField label="Deadline (optional)" name="deadline" type="date" min={today} {...mark("deadline")} />
           <Submit />
         </form>
       </Sheet>

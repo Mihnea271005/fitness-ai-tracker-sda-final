@@ -18,23 +18,14 @@
 //   deadlift are the anchors themselves (ratio 1).
 // When the sources disagree, the lower ratio wins: a first set that's too light
 // costs one easy session, one that's too heavy can't be done.
+//
+// Custom exercises aren't in this table. When the user gives one a movement type,
+// customEntry() below borrows from the built-ins with the same movement.
 
-export type Pattern =
-  | "squat"
-  | "hinge"
-  | "lunge"
-  | "h_push"
-  | "v_push"
-  | "h_pull"
-  | "v_pull"
-  | "biceps"
-  | "triceps"
-  | "delts"
-  | "calves"
-  | "glutes"
-  | "core"
-  | "conditioning"
-  | "cardio";
+import type { Equipment, Exercise, Movement } from "../types";
+
+/** The movement an exercise trains. Custom exercises can pick one too (exercises.movement). */
+export type Pattern = Movement;
 
 export type EquipmentLevel = "gym" | "dumbbells" | "bodyweight";
 export type Anchor = "squat" | "bench" | "deadlift";
@@ -120,6 +111,78 @@ const LEVEL_RANK: Record<EquipmentLevel, number> = { bodyweight: 0, dumbbells: 1
 /** Can someone with `available` equipment do an exercise that needs `needs`? */
 export function equipmentAllows(available: EquipmentLevel, needs: EquipmentLevel) {
   return LEVEL_RANK[needs] <= LEVEL_RANK[available];
+}
+
+/** Movements trained as single-joint accessory work (the rest count as compound). */
+export const ISOLATION: Pattern[] = ["biceps", "triceps", "delts", "calves", "core"];
+
+/** How the equipment a custom exercise lists maps to what the AI's locations offer. */
+export function equipmentLevel(equipment: Equipment): EquipmentLevel {
+  if (equipment === "dumbbell" || equipment === "kettlebell") return "dumbbells";
+  if (equipment === "bodyweight" || equipment === "band" || equipment === "none") return "bodyweight";
+  return "gym"; // barbell, machine, cable, cardio machine
+}
+
+/**
+ * A custom exercise is unknown, so its first guess starts this far below the most cautious
+ * built-in it resembles. A first set that's too light costs one easy session.
+ */
+export const CUSTOM_CAUTION = 0.8;
+
+const min = (xs: number[]) => (xs.length ? Math.min(...xs) : undefined);
+const minRecord = (rs: Record<Experience, number>[]): Record<Experience, number> | undefined =>
+  rs.length ? R(...(["new", "under_1", "1_to_3", "over_3"] as const).map((k) => Math.min(...rs.map((r) => r[k]))) as [number, number, number, number]) : undefined;
+const scale = (r: Record<Experience, number> | undefined) => r && R(r.new * CUSTOM_CAUTION, r.under_1 * CUSTOM_CAUTION, r["1_to_3"] * CUSTOM_CAUTION, r.over_3 * CUSTOM_CAUTION);
+
+/**
+ * Builds what the AI knows about a custom exercise from its movement, type and equipment:
+ * the most cautious built-in with the same movement, made CUSTOM_CAUTION lighter.
+ * Strength ratios come from built-ins with the same equipment level. Without one, a gym
+ * exercise may borrow a dumbbell ratio (per dumbbell, so light, which is safe), never the
+ * other way round.
+ * Unknown cardio machines get no pace guess.
+ */
+export function customEntry(ex: Pick<Exercise, "kind" | "equipment" | "movement">): CatalogEntry | undefined {
+  const pattern = ex.movement;
+  if (!pattern) return undefined;
+  const needs = equipmentLevel(ex.equipment);
+  const entry: CatalogEntry = { pattern, needs, compound: !ISOLATION.includes(pattern) };
+  const same = Object.values(CATALOG).filter((c) => c.pattern === pattern);
+  switch (ex.kind) {
+    case "strength": {
+      const loaded = same.filter((c) => c.anchor);
+      const sameLevel = loaded.filter((c) => c.needs === needs);
+      const fits = sameLevel.length ? sameLevel : loaded.filter((c) => LEVEL_RANK[c.needs] < LEVEL_RANK[needs]);
+      if (needs === "bodyweight" || !fits.length) break; // bands and no-equipment loads: no sensible kg guess
+      // Anchor on the lift of the most cautious match; ratios on other anchors aren't comparable.
+      const lightest = fits.reduce((a, b) => (b.anchor!.ratio < a.anchor!.ratio ? b : a));
+      const ratios = fits.filter((c) => c.anchor!.lift === lightest.anchor!.lift).map((c) => c.anchor!.ratio);
+      entry.anchor = { lift: lightest.anchor!.lift, ratio: min(ratios)! * CUSTOM_CAUTION };
+      break;
+    }
+    case "bodyweight": {
+      const fits = same.filter((c) => c.reps);
+      entry.reps = scale(minRecord(fits.map((c) => c.reps!)));
+      entry.femaleFactor = min(fits.map((c) => c.femaleFactor ?? 1));
+      break;
+    }
+    case "timed": {
+      const fits = same.filter((c) => c.seconds);
+      entry.seconds = scale(minRecord(fits.map((c) => c.seconds!)));
+      entry.femaleFactor = min(fits.map((c) => c.femaleFactor ?? 1));
+      break;
+    }
+    case "cardio":
+      entry.paceFactor = 0;
+      break;
+  }
+  return entry;
+}
+
+/** What the AI knows about an exercise: the catalog for built-ins, `customEntry` for custom ones with a movement. */
+export function catalogEntry(ex: Pick<Exercise, "slug" | "kind" | "equipment" | "movement">): CatalogEntry | undefined {
+  if (ex.slug) return CATALOG[ex.slug];
+  return customEntry(ex);
 }
 
 /** Body areas the questionnaire offers as "focus", mapped to movement patterns. */

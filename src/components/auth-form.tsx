@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button, TextField } from "./ui/primitives";
+import { useFieldErrors } from "./ui/use-field-errors";
 import {
   requestPasswordReset,
   signIn,
@@ -83,6 +84,7 @@ function Alert({ kind, children }: { kind: "error" | "info"; children: React.Rea
 export function AuthForm({ mode }: { mode: Mode }) {
   const [state, action] = useActionState(ACTIONS[mode], {});
   const copy = COPY[mode];
+  const mark = useFieldErrors(state.fields);
 
   return (
     <div>
@@ -119,9 +121,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
             <NextField />
           </Suspense>
           {state.error && <Alert kind="error">{state.error}</Alert>}
-          {mode === "signup" && <TextField label="Name" name="name" autoComplete="name" defaultValue={state.values?.name} maxLength={60} required />}
+          {mode === "signup" && <TextField label="Name" name="name" autoComplete="name" defaultValue={state.values?.name} maxLength={60} required {...mark("name")} />}
           {mode !== "update" && (
-            <TextField label="Email" name="email" type="email" autoComplete="email" inputMode="email" defaultValue={state.values?.email} required />
+            <TextField label="Email" name="email" type="email" autoComplete="email" inputMode="email" defaultValue={state.values?.email} required {...mark("email")} />
           )}
           {mode !== "forgot" && (
             <TextField
@@ -131,9 +133,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
               autoComplete={mode === "login" ? "current-password" : "new-password"}
               minLength={mode === "login" ? undefined : 8}
               required
+              {...mark("password")}
             />
           )}
-          {mode === "update" && <TextField label="Confirm new password" name="confirm" type="password" autoComplete="new-password" minLength={8} required />}
+          {mode === "update" && <TextField label="Confirm new password" name="confirm" type="password" autoComplete="new-password" minLength={8} required {...mark("confirm")} />}
           {mode === "login" && (
             <Link href="/forgot-password" className="-mt-2 inline-flex min-h-11 items-center self-end text-subhead text-accent">
               Forgot password?

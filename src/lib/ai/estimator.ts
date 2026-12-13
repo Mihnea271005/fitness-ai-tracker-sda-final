@@ -2,7 +2,7 @@
 // model (profile) with their own logged sets. With no history the profile decides;
 // each logged session shifts the estimate towards what they actually did.
 
-import { CATALOG, type Experience } from "./catalog";
+import { catalogEntry, type Anchor, type Experience } from "./catalog";
 import { DEFAULT_BODYWEIGHT, predictOneRepMax, type Sex } from "./population";
 import { checkSet } from "../limits";
 import type { Exercise, Workout } from "../types";
@@ -15,6 +15,8 @@ export interface CoachProfile {
   age?: number;
   bodyweightKg?: number;
   experience: Experience;
+  /** the built-in squat, bench and deadlift, so a new exercise can be guessed from the user's own lift */
+  anchorLifts?: Partial<Record<Anchor, Exercise>>;
 }
 
 /** Metric per kind: strength → est. 1RM (kg); bodyweight → max reps; timed → seconds; cardio → pace (s/km). */
@@ -27,6 +29,8 @@ export interface Estimate {
   lastSets?: { weightKg?: number; reps?: number; durationS?: number; distanceM?: number; feel?: number }[];
   /** sessions in a row where reps fell short of the first set's reps */
   missesInARow: number;
+  /** a first guess worked out from this logged lift (its name) instead of the profile */
+  basedOn?: string;
 }
 
 const DAY = 86_400_000;
@@ -53,9 +57,9 @@ function repsInReserve(feel?: number) {
   return feel === 1 ? 3 : feel === -1 ? 0 : 1;
 }
 
-/** Profile-only estimate. `undefined` when the exercise isn't in the catalogue (e.g. custom ones). */
+/** Profile-only estimate. `undefined` when the AI knows nothing about it (a custom exercise without a movement, or no usable match). */
 export function priorEstimate(ex: Exercise, p: CoachProfile): number | undefined {
-  const c = ex.slug ? CATALOG[ex.slug] : undefined;
+  const c = catalogEntry(ex);
   if (!c) return undefined;
   const bw = p.bodyweightKg ?? DEFAULT_BODYWEIGHT[p.sex];
   const sexFactor = (f = 1) => (p.sex === "female" ? f : p.sex === "unspecified" ? (1 + f) / 2 : 1);
@@ -129,9 +133,17 @@ export function estimateExercise(ex: Exercise, workouts: Workout[], p: CoachProf
   let daysSinceLast: number | undefined;
   let missesInARow = 0;
 
+  let basedOn: string | undefined;
   if (!sessions.length) {
     value = prior!;
     source = "profile";
+    // Never done this one, but the lift its ratio is measured against has been logged:
+    // the user's own squat/bench/deadlift beats the population guess (higher or lower).
+    const related = relatedLiftPrior(ex, workouts, p, now, opts);
+    if (related) {
+      value = related.value;
+      basedOn = related.name;
+    }
   } else {
     const latest = sessions[0].at;
     let num = 0;
@@ -175,5 +187,23 @@ export function estimateExercise(ex: Exercise, workouts: Workout[], p: CoachProf
     .filter((s) => usable(ex, s))
     .map((s) => ({ weightKg: s.weightKg, reps: s.reps, durationS: s.durationS, distanceM: s.distanceM, feel: s.feel }));
 
-  return { value, source, sessions: sessions.length, daysSinceLast, lastSets, missesInARow };
+  return { value, source, sessions: sessions.length, daysSinceLast, lastSets, missesInARow, basedOn };
+}
+
+/**
+ * A ratio estimated from the population says how two lifts usually compare, not how they
+ * compare for this person, so a guess made from their own lift is taken this much lighter.
+ * The first session is still a light calibration set on top (see suggestStart).
+ */
+export const RELATED_LIFT_CAUTION = 0.9;
+
+/** Estimated max from the user's logged anchor lift × the exercise's ratio, or undefined if they haven't logged it. */
+function relatedLiftPrior(ex: Exercise, workouts: Workout[], p: CoachProfile, now: Date, opts: EstimatorSettings): { value: number; name: string } | undefined {
+  if (ex.kind !== "strength") return undefined;
+  const anchor = catalogEntry(ex)?.anchor;
+  const lift = anchor && p.anchorLifts?.[anchor.lift];
+  if (!anchor || !lift || lift.id === ex.id) return undefined;
+  const est = estimateExercise(lift, workouts, { ...p, anchorLifts: undefined }, now, opts);
+  if (!est || est.sessions === 0) return undefined;
+  return { value: est.value * anchor.ratio * RELATED_LIFT_CAUTION, name: lift.name };
 }

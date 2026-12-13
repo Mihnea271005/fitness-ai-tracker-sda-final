@@ -17,10 +17,10 @@ export interface RoutineInput {
 const clampInt = (v: unknown, min: number, max: number, fallback: number | null) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(Math.max(Math.round(v), min), max) : fallback;
 
-export async function saveRoutine(input: RoutineInput): Promise<{ id?: string; error?: string }> {
+export async function saveRoutine(input: RoutineInput): Promise<{ id?: string; error?: string; fields?: string[] }> {
   await getCurrentUser();
   const name = String(input?.name ?? "").trim().slice(0, 60);
-  if (!name) return { error: "Give the routine a name." };
+  if (!name) return { error: "Give the routine a name.", fields: ["name"] };
   const visible = await getExerciseMap();
   const exercises = (Array.isArray(input?.exercises) ? input.exercises.slice(0, 30) : [])
     .filter((e) => visible.has(e?.exerciseId))

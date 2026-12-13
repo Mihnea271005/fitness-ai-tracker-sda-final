@@ -20,18 +20,81 @@ export const BODY_LIMITS = {
   bmi: { min: 12, max: 70 },
 } as const;
 
-/** null if plausible, otherwise a plain-English problem. Either value may be missing. */
-export function checkBody(weightKg: number | null | undefined, heightCm: number | null | undefined, unit: Unit): string | null {
+/** Problems per field, so a form can mark the field that's wrong. Empty object = plausible. */
+export interface BodyProblems {
+  weight?: string;
+  height?: string;
+  /** both numbers are possible on their own but not together (BMI); belongs to both fields */
+  pair?: string;
+}
+
+/** Either value may be missing. */
+export function checkBodyFields(weightKg: number | null | undefined, heightCm: number | null | undefined, unit: Unit): BodyProblems {
   const w = BODY_LIMITS.weightKg;
   const h = BODY_LIMITS.heightCm;
+  const out: BodyProblems = {};
   if (weightKg != null && (!Number.isFinite(weightKg) || weightKg < w.min || weightKg > w.max))
-    return `Body weight should be between ${formatWeight(w.min, unit)} and ${formatWeight(w.max, unit)}. Check the number and unit.`;
-  if (heightCm != null && (!Number.isFinite(heightCm) || heightCm < h.min || heightCm > h.max)) return `Height should be in centimetres, between ${h.min} and ${h.max}.`;
-  if (weightKg != null && heightCm != null) {
+    out.weight = `Body weight should be between ${formatWeight(w.min, unit)} and ${formatWeight(w.max, unit)}. Check the number and unit.`;
+  if (heightCm != null && (!Number.isFinite(heightCm) || heightCm < h.min || heightCm > h.max)) out.height = `Height should be in centimetres, between ${h.min} and ${h.max}.`;
+  if (!out.weight && !out.height && weightKg != null && heightCm != null) {
     const bmi = weightKg / (heightCm / 100) ** 2;
-    if (bmi < BODY_LIMITS.bmi.min || bmi > BODY_LIMITS.bmi.max) return "That height and weight don't look right together. Check both numbers and the unit.";
+    if (bmi < BODY_LIMITS.bmi.min || bmi > BODY_LIMITS.bmi.max) out.pair = "That height and weight don't look right together. Check both numbers and the unit.";
   }
+  return out;
+}
+
+/** null if plausible, otherwise a plain-English problem. Either value may be missing. */
+export function checkBody(weightKg: number | null | undefined, heightCm: number | null | undefined, unit: Unit): string | null {
+  const p = checkBodyFields(weightKg, heightCm, unit);
+  return p.weight ?? p.height ?? p.pair ?? null;
+}
+
+/* ------------------------------------------------------------------ age */
+
+export const MIN_AGE = 13;
+export const MAX_AGE = 100;
+
+/** null if the year of birth is plausible (or missing), otherwise what's wrong with it. */
+export function checkBirthYear(year: number | null | undefined, thisYear: number): string | null {
+  if (year == null) return null;
+  if (!Number.isInteger(year) || year < 1000 || year > 9999) return "Enter a 4-digit year, like 1998.";
+  if (year > thisYear) return "That year hasn't happened yet.";
+  if (year > thisYear - MIN_AGE) return `You need to be at least ${MIN_AGE} to use the app.`;
+  if (year < thisYear - MAX_AGE) return `That's more than ${MAX_AGE} years ago. Check the year.`;
   return null;
+}
+
+/* ------------------------------------------------------------------ profile ("About you") */
+
+export type AboutYouField = "birthYear" | "height" | "weight";
+
+/**
+ * Every problem with the profile basics at once, plus which fields to mark. Used by the
+ * onboarding form (before moving on) and its server action (the real check).
+ * Values: null = left empty; NaN = typed something that isn't a number.
+ */
+export function checkAboutYou(v: { birthYear: number | null; heightCm: number | null; weightKg: number | null }, unit: Unit, thisYear: number): { messages: string[]; fields: AboutYouField[] } {
+  const messages: string[] = [];
+  const fields: AboutYouField[] = [];
+  const year = checkBirthYear(v.birthYear, thisYear);
+  if (year) {
+    messages.push(year);
+    fields.push("birthYear");
+  }
+  const body = checkBodyFields(v.weightKg, v.heightCm, unit);
+  if (body.height) {
+    messages.push(body.height);
+    fields.push("height");
+  }
+  if (body.weight) {
+    messages.push(body.weight);
+    fields.push("weight");
+  }
+  if (body.pair) {
+    messages.push(body.pair);
+    fields.push("height", "weight");
+  }
+  return { messages, fields };
 }
 
 /* ------------------------------------------------------------------ sets */

@@ -41,9 +41,13 @@ interface ExerciseRow {
   equipment: Exercise["equipment"];
   weight_increment_kg: Num;
   archived: boolean;
+  movement?: Exercise["movement"];
 }
 
-const EXERCISE_COLS = "id, owner_id, slug, name, kind, primary_muscle, equipment, weight_increment_kg, archived";
+const EXERCISE_COLS_BASE = "id, owner_id, slug, name, kind, primary_muscle, equipment, weight_increment_kg, archived";
+const EXERCISE_COLS = `${EXERCISE_COLS_BASE}, movement`;
+/** Postgres "undefined column": migration 0008 (exercises.movement) hasn't been run yet. */
+const UNDEFINED_COLUMN = "42703";
 
 function toExercise(r: ExerciseRow): Exercise {
   return {
@@ -56,6 +60,7 @@ function toExercise(r: ExerciseRow): Exercise {
     equipment: r.equipment,
     weightIncrementKg: n(r.weight_increment_kg) ?? 0,
     archived: r.archived,
+    movement: r.movement ?? null,
   };
 }
 
@@ -122,9 +127,12 @@ function toWorkout(r: WorkoutRow): Workout {
 export const getExercises = cache(async (): Promise<Exercise[]> => {
   await getCurrentUser();
   const supabase = await createClient();
-  const { data, error } = await supabase.from("exercises").select(EXERCISE_COLS).order("name");
+  const load = (cols: string) => supabase.from("exercises").select(cols).order("name").overrideTypes<ExerciseRow[], { merge: false }>();
+  let { data, error } = await load(EXERCISE_COLS);
+  // Until 0008 is run, load without the movement column (the AI then ignores custom exercises, as before).
+  if (error?.code === UNDEFINED_COLUMN) ({ data, error } = await load(EXERCISE_COLS_BASE));
   if (error) throw new Error(`Couldn't load exercises: ${error.message}`);
-  return (data as ExerciseRow[]).map(toExercise);
+  return (data ?? []).map(toExercise);
 });
 
 export const getExerciseMap = cache(async () => new Map((await getExercises()).map((e) => [e.id, e])));

@@ -229,6 +229,45 @@ describe("prescriptions", () => {
     expect(s.reason).toContain("deliberately light");
   });
 
+  describe("a new exercise guessed from the user's own logged lift", () => {
+    const deadlift = byslug("deadlift");
+    const hipThrust = byslug("hip-thrust");
+    const withAnchors: CoachProfile = { ...MAN, experience: "new", anchorLifts: { deadlift, squat: byslug("squat"), bench } };
+    const pulls = [workout(3, deadlift.id, [set(125, 5), set(125, 5)]), workout(7, deadlift.id, [set(122.5, 5), set(122.5, 5)])];
+    const ten = { ...t, reps: 10 };
+
+    it("uses the logged deadlift instead of the profile, still as a light first set", () => {
+      const fromProfile = suggestStart(hipThrust, estimateExercise(hipThrust, pulls, { ...withAnchors, anchorLifts: undefined }, NOW)!, ten, "kg")!;
+      const est = estimateExercise(hipThrust, pulls, withAnchors, NOW)!;
+      const s = suggestStart(hipThrust, est, ten, "kg")!;
+      expect(fromProfile.values.weightKg!).toBeLessThan(45); // the old, beginner-sized guess
+      expect(s.values.weightKg!).toBeGreaterThanOrEqual(60);
+      expect(s.values.weightKg!).toBeLessThanOrEqual(75);
+      expect(est.source).toBe("profile"); // calibration rules still apply
+      expect(s.reason).toContain("Worked out from your deadlift");
+      expect(s.reason).toContain("deliberately light");
+    });
+
+    it("can also go lower than the profile when the logged lift is weaker", () => {
+      const strongProfile: CoachProfile = { ...withAnchors, experience: "over_3" };
+      const light = [workout(3, deadlift.id, [set(60, 5), set(60, 5)])];
+      expect(estimateExercise(hipThrust, light, strongProfile, NOW)!.value).toBeLessThan(priorEstimate(hipThrust, strongProfile)!);
+    });
+
+    it("falls back to the profile when the anchor lift was never logged", () => {
+      const est = estimateExercise(hipThrust, [], withAnchors, NOW)!;
+      expect(est.value).toBeCloseTo(priorEstimate(hipThrust, withAnchors)!);
+      expect(est.basedOn).toBeUndefined();
+    });
+
+    it("ignores the related lift once the exercise itself has history", () => {
+      const own = [workout(2, hipThrust.id, [set(60, 10)]), ...pulls];
+      const a = estimateExercise(hipThrust, own, withAnchors, NOW)!.value;
+      const b = estimateExercise(hipThrust, own, { ...withAnchors, anchorLifts: undefined }, NOW)!.value;
+      expect(a).toBeCloseTo(b);
+    });
+  });
+
   it("adapts the next set to how the last one went", () => {
     expect(adjustNext(bench, { weightKg: 80, reps: 11 }, { ...t, reps: 8 }, "kg")!.values.weightKg).toBe(82.5);
     expect(adjustNext(bench, { weightKg: 80, reps: 8, feel: -1 }, { ...t, reps: 8 }, "kg")!.values.weightKg!).toBeLessThan(80);
@@ -292,6 +331,80 @@ describe("workout generator", () => {
     expect(nextDayType({ ...SETTINGS, daysPerWeek: 4 }, [])).toBe("upper");
     expect(nextDayType({ ...SETTINGS, daysPerWeek: 4 }, [workout(1, "x", [], "upper")])).toBe("lower");
     expect(nextDayType({ ...SETTINGS, daysPerWeek: 4 }, [workout(1, "x", [], "lower")])).toBe("upper");
+  });
+
+  describe("custom exercises", () => {
+    const custom = (name: string, kind: Exercise["kind"], equipment: Exercise["equipment"], movement: Exercise["movement"]): Exercise => ({
+      id: `custom-${name}`,
+      ownerId: "u1",
+      slug: null,
+      name,
+      kind,
+      primaryMuscle: "chest",
+      equipment,
+      weightIncrementKg: 2.5,
+      archived: false,
+      movement,
+    });
+    const ids = (w: ReturnType<typeof gen>) => w.exercises.map((p) => p.exercise.id);
+
+    it("are never scheduled without a movement, even when logged", () => {
+      const mystery = custom("Mystery Lift", "strength", "machine", null);
+      const history = [workout(3, mystery.id, [set(60, 8)])];
+      for (const day of ["full_a", "full_b", "upper", "lower"] as const) {
+        const w = generateWorkout(day, SETTINGS, MAN, [...LIBRARY, mystery], history, "kg", "2026-11-14");
+        expect(w.exercises.map((p) => p.exercise.id)).not.toContain(mystery.id);
+      }
+    });
+
+    it("a logged custom exercise with a movement is preferred, with a suggestion from its history", () => {
+      const hack = custom("Hack Squat", "strength", "machine", "squat");
+      const history = [workout(3, hack.id, [set(100, 8), set(100, 8), set(100, 8)])];
+      const w = generateWorkout("full_a", SETTINGS, MAN, [...LIBRARY, hack], history, "kg", "2026-11-14");
+      const p = w.exercises.find((x) => x.exercise.id === hack.id)!;
+      expect(p).toBeDefined();
+      expect(p.estimate?.source).toBe("history");
+      expect(p.suggestion!.values.weightKg).toBeGreaterThanOrEqual(100);
+    });
+
+    it("an unlogged one fills a slot nothing else fits, with a cautious first guess", () => {
+      // Only a custom cable curl can fill the biceps slot.
+      const curl = custom("Cable Curl", "strength", "cable", "biceps");
+      const library = [...LIBRARY.filter((e) => CATALOG[e.slug!].pattern !== "biceps"), curl];
+      const w = generateWorkout("full_b", { ...SETTINGS, sessionMinutes: 90 }, MAN, library, [], "kg", "2026-11-14");
+      const p = w.exercises.find((x) => x.exercise.id === curl.id)!;
+      expect(p).toBeDefined();
+      expect(p.estimate?.source).toBe("profile");
+      // The built-in dumbbell curl would start at bench × 0.2; the custom one starts lighter.
+      const builtIn = estimateExercise(byslug("bicep-curl"), [], MAN, NOW)!.value;
+      expect(p.estimate!.value).toBeCloseTo(builtIn * 0.8);
+    });
+
+    it("an unlogged one ranks below the built-ins it competes with", () => {
+      const press = custom("Machine Chest Press", "strength", "machine", "h_push");
+      // Over many days, the built-in bench press should still lead the h_push main slot most of the time.
+      let custom1st = 0;
+      for (let d = 1; d <= 28; d++) {
+        const date = `2026-11-${String(d).padStart(2, "0")}`;
+        const w = generateWorkout("full_a", SETTINGS, MAN, [...LIBRARY, press], [], "kg", date);
+        if (w.exercises[1]?.exercise.id === press.id) custom1st++;
+      }
+      expect(custom1st).toBeLessThan(14);
+    });
+
+    it("a custom goal exercise is scheduled", () => {
+      const raise = custom("Cable Lateral Raise", "strength", "cable", "delts");
+      const withGoal = generateWorkout("full_a", { ...SETTINGS, goalExerciseIds: [raise.id] }, MAN, [...LIBRARY, raise], [], "kg", "2026-11-14");
+      expect(ids(withGoal)).toContain(raise.id);
+      expect(withGoal.exercises.find((p) => p.exercise.id === raise.id)!.why).toBe("Working towards your goal");
+    });
+
+    it("respects the location's equipment", () => {
+      const hack = custom("Hack Squat", "strength", "machine", "squat");
+      const history = [workout(3, hack.id, [set(100, 8)])];
+      const w = generateWorkout("full_a", { ...SETTINGS, equipment: "dumbbells" }, MAN, [...LIBRARY, hack], history, "kg", "2026-11-14");
+      expect(ids(w)).not.toContain(hack.id);
+    });
   });
 
   it("weekly plan has the right number of training days", () => {
